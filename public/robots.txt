@@ -1,0 +1,11 @@
+User-agent: *
+Allow: /
+Disallow: /admin
+Disallow: /status
+Disallow: /styleguide
+Disallow: /payment-pending
+Disallow: /maintenance
+Disallow: /403
+Disallow: /unauthorized
+
+Sitemap: https://ragnarok.velomvisuals.com/sitemap.xml

@@ -1,0 +1,413 @@
+@import "tailwindcss";
+@import "./styles/fonts.css";
+
+@theme {
+  /* Typography */
+  --font-display: "Anton", "Bebas Neue", system-ui, sans-serif;
+  --font-heading: "Space Grotesk", "Inter", system-ui, sans-serif;
+  --font-stat: "Bebas Neue", "Anton", system-ui, sans-serif;
+  --font-ui: "Inter", system-ui, sans-serif;
+  --font-body: "Inter", system-ui, sans-serif;
+
+  /* Palette */
+  --color-void: #08090c;
+  --color-ember: #ff5a1f;
+  --color-volt: #ffe600;
+  --color-frost: #1ad1ff;
+  --color-obsidian: #0f1116;
+  --color-ash: #171a21;
+  --color-muted: #91919c;
+  --color-muted-dim: #7c7c86;
+
+  /* Restrained shadows */
+  --shadow-glow-orange: 0 12px 40px -16px rgba(255, 90, 31, 0.45);
+  --shadow-glow-yellow: 0 12px 40px -16px rgba(255, 230, 0, 0.3);
+  --shadow-glow-orange-sm: 0 6px 22px -10px rgba(255, 90, 31, 0.45);
+  --shadow-glow-yellow-sm: 0 6px 22px -10px rgba(255, 230, 0, 0.35);
+}
+
+@layer base {
+  :root {
+    /* Safe-area insets for notched phones (0 when unsupported). */
+    --safe-top: env(safe-area-inset-top, 0px);
+    --safe-bottom: env(safe-area-inset-bottom, 0px);
+    --safe-left: env(safe-area-inset-left, 0px);
+    --safe-right: env(safe-area-inset-right, 0px);
+    --header-height: 4rem;
+  }
+
+  html {
+    background-color: #08090c;
+    color: #ffffff;
+    font-family: var(--font-ui);
+    scroll-behavior: smooth;
+    -webkit-font-smoothing: antialiased;
+    -webkit-text-size-adjust: 100%;
+    text-size-adjust: 100%;
+    text-rendering: optimizeLegibility;
+  }
+
+  body {
+    overflow-x: hidden;
+    min-height: 100svh;
+    background-color: #08090c;
+    background-image:
+      radial-gradient(ellipse 80% 50% at 50% -10%, rgba(255, 90, 31, 0.09), transparent 70%),
+      radial-gradient(ellipse 60% 50% at 100% 100%, rgba(26, 209, 255, 0.05), transparent 70%);
+    background-attachment: fixed;
+  }
+
+  /* Prevent iOS auto-zoom on focus (inputs must be >= 16px) and remove
+     the grey flash / double-tap delay on touch devices. */
+  input,
+  select,
+  textarea {
+    font-size: 16px;
+  }
+
+  a,
+  button,
+  [role='button'],
+  input,
+  select,
+  textarea,
+  summary {
+    touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  img,
+  video {
+    max-width: 100%;
+  }
+
+  input,
+  select,
+  textarea {
+    scroll-margin-top: calc(var(--safe-top) + var(--header-height) + 1.5rem);
+  }
+
+  [id] {
+    scroll-margin-top: calc(var(--safe-top) + var(--header-height) + 1rem);
+  }
+
+  h1,
+  h2,
+  h3 {
+    text-wrap: balance;
+  }
+
+  p {
+    text-wrap: pretty;
+  }
+
+  ::selection {
+    background: #ff5a1f;
+    color: #08090c;
+  }
+
+  :focus-visible {
+    outline: 2px solid rgba(255, 90, 31, 0.9);
+    outline-offset: 2px;
+  }
+}
+
+/* Legacy geometry classes now render as soft corners for a cleaner, modern surface. */
+.clip-chamfer {
+  border-radius: 1rem;
+}
+
+.clip-chamfer-sm {
+  border-radius: 0.625rem;
+}
+
+/* Legacy grain class is intentionally a no-op: the new visual language relies on clean gradients. */
+.bg-grain {
+  position: relative;
+}
+
+.noise-overlay {
+  display: none;
+}
+
+/* Restrained glow utilities */
+.glow-orange {
+  box-shadow:
+    0 0 0 1px rgba(255, 90, 31, 0.16),
+    0 18px 50px -24px rgba(255, 90, 31, 0.45);
+}
+
+.glow-yellow {
+  box-shadow:
+    0 0 0 1px rgba(255, 230, 0, 0.14),
+    0 18px 50px -24px rgba(255, 230, 0, 0.3);
+}
+
+.text-glow-orange {
+  text-shadow: 0 1px 32px rgba(255, 90, 31, 0.2);
+}
+
+.text-glow-yellow {
+  text-shadow: 0 1px 28px rgba(255, 230, 0, 0.18);
+}
+
+/* Consistent form controls */
+@layer components {
+  .input-field {
+    width: 100%;
+    min-height: 48px;
+    border-radius: 0.75rem;
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    background-color: rgba(255, 255, 255, 0.03);
+    padding: 0.8rem 0.95rem;
+    color: #ffffff;
+    font-size: 1rem; /* 16px: prevents iOS Safari focus zoom */
+    line-height: 1.4;
+    transition:
+      border-color 150ms ease,
+      background-color 150ms ease,
+      box-shadow 150ms ease;
+  }
+
+  .input-field::placeholder {
+    color: #6b7280;
+  }
+
+  .input-field:hover:not(:disabled) {
+    border-color: rgba(255, 255, 255, 0.18);
+  }
+
+  .input-field:focus {
+    outline: none;
+    border-color: rgba(255, 90, 31, 0.7);
+    background-color: rgba(255, 255, 255, 0.05);
+    box-shadow: 0 0 0 3px rgba(255, 90, 31, 0.12);
+  }
+
+  /* Programmatic focus (validation) and keyboard focus both need a visible ring. */
+  .input-field:focus-visible {
+    outline: 2px solid rgba(255, 90, 31, 0.9);
+    outline-offset: 2px;
+  }
+
+  .input-field:disabled {
+    cursor: not-allowed;
+    opacity: 0.55;
+  }
+}
+
+/* Subtle section divider */
+.section-rule {
+  height: 1px;
+  width: 100%;
+  background-image: linear-gradient(
+    to right,
+    transparent,
+    rgba(255, 255, 255, 0.1),
+    transparent
+  );
+}
+
+/* Page-level offsets that account for the fixed header and device notch. */
+.hero-offset {
+  padding-top: calc(var(--safe-top) + 6.25rem);
+}
+
+@media (min-width: 640px) {
+  .hero-offset {
+    padding-top: calc(var(--safe-top) + 7.5rem);
+  }
+}
+
+/* ---------------------------------------------------------------------------
+   Short landscape phones (e.g. 640x360, 844x390).
+   Height, not width, is the constraint here: compress vertical rhythm, switch
+   the hero to two columns and keep the primary CTA inside the first viewport
+   without cropping the artwork or the event facts.
+   --------------------------------------------------------------------------- */
+@media (orientation: landscape) and (max-height: 540px) {
+  .hero-shell {
+    min-height: 100svh;
+    padding-top: calc(var(--safe-top) + 4.5rem);
+    padding-bottom: 0.5rem;
+  }
+
+  .hero-grid {
+    grid-template-columns: minmax(0, 1.08fr) minmax(0, 0.92fr);
+    gap: 0.75rem 1.75rem;
+  }
+
+  .hero-title {
+    margin-top: 0.3rem;
+    font-size: clamp(1.9rem, 9vh, 2.75rem);
+    line-height: 0.92;
+  }
+
+  .hero-subtitle {
+    margin-top: 0.3rem;
+  }
+
+  .hero-subtitle p {
+    font-size: 10px;
+    letter-spacing: 0.16em;
+  }
+
+  .hero-tagline {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    overflow: hidden;
+    margin-top: 0.45rem;
+    font-size: 12.5px;
+    line-height: 1.4;
+  }
+
+  .hero-chips {
+    margin-top: 0.45rem;
+    gap: 0.25rem 0.9rem;
+    font-size: 11px;
+  }
+
+  .hero-chips svg {
+    width: 13px;
+    height: 13px;
+  }
+
+  .hero-ctas {
+    margin-top: 0.6rem;
+    flex-direction: row;
+    gap: 0.5rem;
+  }
+
+  .hero-ctas > a {
+    width: auto;
+    height: 2.5rem;
+    min-height: 2.5rem;
+    padding-inline: 1rem;
+    font-size: 11px;
+  }
+
+  .hero-card {
+    padding: 0.7rem 0.9rem;
+    border-radius: 0.9rem;
+  }
+
+  .hero-countdown {
+    margin-top: 0.4rem;
+  }
+
+  .hero-countdown > div {
+    gap: 0.3rem;
+  }
+
+  .hero-countdown > div > div {
+    padding-block: 0.25rem;
+    border-radius: 0.5rem;
+  }
+
+  .hero-countdown .font-display {
+    font-size: 1.25rem;
+  }
+
+  .hero-countdown .text-\[9px\] {
+    margin-top: 0.15rem;
+    font-size: 8px;
+  }
+
+  .hero-facts {
+    margin-top: 0.45rem;
+    padding-top: 0.45rem;
+    gap: 0.1rem;
+  }
+
+  .hero-facts span {
+    font-size: 11px;
+  }
+
+  .hero-note {
+    margin-top: 0.4rem;
+    padding-top: 0.35rem;
+    font-size: 9.5px;
+    line-height: 1.35;
+  }
+
+  /* Interior pages keep the same header clearance but lose the desktop air. */
+  .hero-offset,
+  .page-hero {
+    padding-top: calc(var(--safe-top) + 4.5rem);
+  }
+
+  .page-hero {
+    padding-bottom: 2rem;
+  }
+
+  .page-hero h1 {
+    margin-top: 0.55rem;
+    font-size: clamp(1.8rem, 8.5vh, 2.5rem);
+  }
+
+  .page-hero-desc {
+    margin-top: 0.5rem;
+    font-size: 12.5px;
+    line-height: 1.45;
+  }
+
+  .page-hero-actions {
+    margin-top: 0.75rem;
+    flex-direction: row;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+  }
+
+  .page-hero-actions > a,
+  .page-hero-actions > button {
+    width: auto;
+    height: 2.5rem;
+    min-height: 2.5rem;
+    padding-inline: 1rem;
+    font-size: 11px;
+  }
+
+  .page-hero-meta {
+    margin-top: 0.75rem;
+  }
+}
+
+.pad-safe-x {
+  padding-left: max(1rem, var(--safe-left));
+  padding-right: max(1rem, var(--safe-right));
+}
+
+.pb-safe {
+  padding-bottom: calc(var(--safe-bottom) + 0.75rem);
+}
+
+/* Horizontal scrollers keep momentum without showing an ugly bar. */
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+/* Lock background scrolling while the mobile drawer is open. */
+body.nav-locked {
+  overflow: hidden;
+  overscroll-behavior: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+  }
+}

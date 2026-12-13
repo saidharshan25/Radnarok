@@ -1,0 +1,259 @@
+import {
+  CalendarClock,
+  CheckCircle2,
+  Crosshair,
+  GitBranch,
+  ShieldCheck,
+  Users,
+  Zap,
+} from 'lucide-react';
+import { PageHero } from '../components/layout/PageHero';
+import { PageTransition } from '../components/layout/PageTransition';
+import { PageMeta } from '../components/seo/PageMeta';
+import {
+  Badge,
+  Card,
+  NeonButton,
+  ScrollReveal,
+  SectionHeading,
+} from '../components/ui';
+import { EVENT_CONFIG } from '../config/event';
+
+export function TournamentPage() {
+  const { tournament, schedule } = EVENT_CONFIG;
+
+  return (
+    <PageTransition>
+      <PageMeta
+        title="Tournament Format & Schedule"
+        description="Clash Squad 4v4 knockout format, match schedule, eligibility criteria, and 4+1 roster checklist for RAGNAROK – THE LAST STAND."
+        path="/tournament"
+      />
+      <PageHero
+        image={EVENT_CONFIG.assets.relicAltar}
+        imageAlt="RAGNAROK Relic Altar"
+        overlayOpacity={0.82}
+        badges={
+          <>
+            <Badge variant="neutral">
+              {tournament.game} · {tournament.mode}
+            </Badge>
+            <Badge variant="live">Registration open</Badge>
+          </>
+        }
+        title="Tournament"
+        highlight="format"
+        description={
+          <>
+            {tournament.tagline} Everything your squad needs to prepare before registration closes
+            on{' '}
+            <span className="font-semibold text-zinc-200">
+              {tournament.registrationCloseDisplay}
+            </span>
+            .
+          </>
+        }
+        actions={
+          <>
+            <NeonButton to="/register" variant="primary" size="md">
+              <Zap className="h-4 w-4 fill-[#08090C]" />
+              Register squad · {tournament.entryFeeDisplay}
+            </NeonButton>
+            <NeonButton to="/rules" variant="secondary" size="md">
+              View official rules
+            </NeonButton>
+          </>
+        }
+      />
+
+      {/* Game Mode & Bracket Format */}
+      <section className="relative z-20 py-16 sm:py-20">
+        <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
+          <div className="grid gap-6 lg:grid-cols-2">
+            {/* Clash Squad 4v4 Explanation */}
+            <ScrollReveal>
+              <Card glow="orange" className="h-full space-y-5">
+                <div className="flex items-center justify-between">
+                  <Badge variant="orange">GAME MODE</Badge>
+                  <Crosshair className="h-5 w-5 text-[#FF5A1F]" />
+                </div>
+
+                <h2 className="font-heading text-2xl font-semibold tracking-tight text-white sm:text-3xl">
+                  {tournament.gameModeDetails.title}
+                </h2>
+
+                <p className="text-sm leading-relaxed text-zinc-400">
+                  {tournament.gameModeDetails.overview}
+                </p>
+
+                <ul className="space-y-2.5 border-t border-white/[0.07] pt-4 text-sm text-zinc-300">
+                  {tournament.gameModeDetails.highlights.map((item, idx) => (
+                    <li key={idx} className="flex items-start gap-2.5">
+                      <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-[#FF5A1F]" />
+                      <span className={item.includes('[PLACEHOLDER') ? 'text-amber-200/80' : ''}>
+                        {item}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              </Card>
+            </ScrollReveal>
+
+            {/* Knockout / Bracket Placeholder */}
+            <ScrollReveal delay={0.08}>
+              <Card glow="yellow" className="h-full space-y-5">
+                <div className="flex items-center justify-between">
+                  <Badge variant="yellow">{tournament.formatDetails.badge}</Badge>
+                  <GitBranch className="h-5 w-5 text-[#FFE600]" />
+                </div>
+
+                <h2 className="font-heading text-2xl font-semibold tracking-tight text-white sm:text-3xl">
+                  {tournament.formatDetails.title}
+                </h2>
+
+                <p className="text-sm leading-relaxed text-amber-200/80">
+                  {tournament.formatDetails.overview}
+                </p>
+
+                <div className="space-y-2.5 border-t border-white/[0.07] pt-4">
+                  {tournament.formatDetails.stages.map((st) => (
+                    <div
+                      key={st.stage}
+                      className="rounded-lg border border-white/[0.07] bg-white/[0.02] px-3.5 py-2.5"
+                    >
+                      <div className="text-[11px] font-semibold tracking-[0.12em] text-zinc-400">
+                        {st.stage}
+                      </div>
+                      <div className="mt-0.5 text-xs font-medium text-zinc-200">{st.spec}</div>
+                    </div>
+                  ))}
+                </div>
+              </Card>
+            </ScrollReveal>
+          </div>
+        </div>
+      </section>
+
+      {/* Schedule Timeline */}
+      <section className="relative z-20 border-y border-white/[0.07] bg-[#0B0D12]/70 py-16 sm:py-20">
+        <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
+          <ScrollReveal>
+            <SectionHeading
+              eyebrow="Tournament timeline"
+              title="Match"
+              highlight="schedule"
+              subtitle={`Match date: ${tournament.tournamentDateDisplay} · Timings: ${tournament.matchTimingsDisplay}`}
+              icon={<CalendarClock className="h-3.5 w-3.5" />}
+            />
+          </ScrollReveal>
+
+          <div className="mt-10 grid gap-4 md:grid-cols-2">
+            {schedule.map((slot, idx) => (
+              <ScrollReveal key={slot.phase} delay={idx * 0.06}>
+                <Card glow={slot.status === 'open' ? 'orange' : 'none'} className="h-full">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-heading text-lg font-semibold tracking-tight text-white">
+                      {slot.phase}
+                    </span>
+                    <Badge variant={slot.status === 'open' ? 'live' : 'neutral'}>
+                      {slot.status === 'open' ? 'Open now' : 'TBA'}
+                    </Badge>
+                  </div>
+
+                  <div className="mt-3 flex flex-wrap gap-x-5 gap-y-1 text-xs font-medium">
+                    <span className="text-zinc-300">{slot.dateLabel}</span>
+                    <span className="text-muted">{slot.timeLabel}</span>
+                  </div>
+
+                  <p className="mt-2.5 text-sm leading-relaxed text-zinc-400">{slot.details}</p>
+                </Card>
+              </ScrollReveal>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      {/* Eligibility & What Each Squad Needs */}
+      <section className="relative z-20 py-16 sm:py-24">
+        <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
+          <div className="grid gap-10 lg:grid-cols-12">
+            {/* Eligibility */}
+            <div className="lg:col-span-6">
+              <ScrollReveal>
+                <SectionHeading
+                  eyebrow="Requirements"
+                  title="Player"
+                  highlight="eligibility"
+                  icon={<ShieldCheck className="h-3.5 w-3.5" />}
+                />
+              </ScrollReveal>
+
+              <div className="mt-6 space-y-3.5">
+                {tournament.eligibility.map((item, idx) => (
+                  <ScrollReveal key={item.label} delay={idx * 0.05}>
+                    <Card className="p-4 sm:p-5">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-[11px] font-semibold tracking-[0.12em] text-muted uppercase">
+                          {item.label}
+                        </span>
+                        {item.isPlaceholder && <Badge variant="neutral">Placeholder</Badge>}
+                      </div>
+                      <p className="mt-1.5 text-sm text-zinc-300">{item.value}</p>
+                    </Card>
+                  </ScrollReveal>
+                ))}
+              </div>
+            </div>
+
+            {/* What Each Squad Needs */}
+            <div className="lg:col-span-6">
+              <ScrollReveal>
+                <SectionHeading
+                  eyebrow="Roster checklist"
+                  title="What each"
+                  highlight="squad needs"
+                  subtitle={`Squad roster: ${tournament.squadSize.starters} starters + ${tournament.squadSize.substitutesMax} optional substitute.`}
+                  icon={<Users className="h-3.5 w-3.5" />}
+                />
+              </ScrollReveal>
+
+              <div className="mt-6 space-y-3.5">
+                {tournament.squadChecklist.map((check, idx) => (
+                  <ScrollReveal key={check.title} delay={idx * 0.05}>
+                    <Card className="flex items-start gap-3.5 p-4 sm:p-5">
+                      <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-[#FF5A1F]" />
+                      <div>
+                        <div className="font-heading text-sm font-semibold text-white">
+                          {check.title}
+                        </div>
+                        <p className="mt-1 text-sm leading-relaxed text-zinc-400">{check.detail}</p>
+                      </div>
+                    </Card>
+                  </ScrollReveal>
+                ))}
+              </div>
+            </div>
+          </div>
+
+          <ScrollReveal delay={0.15}>
+            <Card glow="orange" className="mt-12 flex flex-col items-start justify-between gap-5 sm:flex-row sm:items-center sm:p-8">
+              <div>
+                <div className="text-[11px] font-semibold tracking-[0.16em] text-muted uppercase">
+                  Squad ready?
+                </div>
+                <div className="font-heading mt-1.5 text-xl font-semibold tracking-tight text-white sm:text-2xl">
+                  Lock your {tournament.entryFeeDisplay} slot before{' '}
+                  {tournament.registrationCloseDisplay}
+                </div>
+              </div>
+              <NeonButton to="/register" variant="primary" size="lg" className="w-full sm:w-auto">
+                <Zap className="h-4 w-4 fill-[#08090C]" />
+                Register now
+              </NeonButton>
+            </Card>
+          </ScrollReveal>
+        </div>
+      </section>
+    </PageTransition>
+  );
+}

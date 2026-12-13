@@ -1,0 +1,29 @@
+services:
+  - type: web
+    name: ragnarok-api
+    runtime: node
+    region: singapore
+    plan: free
+    buildCommand: npm install
+    startCommand: npx tsx server/index.ts
+    healthCheckPath: /api/health?ping=1
+    envVars:
+      # Render automatically sets PORT; configure the remaining secrets/values in the Render dashboard.
+      - key: NODE_ENV
+        sync: false
+      - key: ALLOWED_ORIGINS
+        sync: false
+      - key: SUPABASE_URL
+        sync: false
+      - key: SUPABASE_SERVICE_ROLE_KEY
+        sync: false
+      - key: RAZORPAY_KEY_ID
+        sync: false
+      - key: RAZORPAY_KEY_SECRET
+        sync: false
+      - key: RAZORPAY_WEBHOOK_SECRET
+        sync: false
+      - key: SUPPORT_EMAIL
+        sync: false
+      - key: FF_LOOKUP_URL
+        sync: false
