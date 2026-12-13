@@ -41,25 +41,26 @@ insert into public.squads (
   ('10000000-0000-4000-8000-000000000018', 'RGN-POL18', 'Pollachi Ronin',       'Naveen Kumar',    '9000000018', 'captain18@example.com', '9000000018', 'confirmed',       'Seed test squad', true, now() - interval '12 hours'),
   ('10000000-0000-4000-8000-000000000019', 'TMP-PND19', 'Tiruppur Fury',        'Ashwin K',        '9000000019', 'captain19@example.com', '9000000019', 'pending_payment', 'Awaiting UPI confirmation', true, now() - interval '8 hours'),
   ('10000000-0000-4000-8000-000000000020', 'TMP-PND20', 'Hosur Hunters',        'Yashwanth R',     '9000000020', 'captain20@example.com', '9000000020', 'pending_payment', 'Awaiting Razorpay retry', true, now() - interval '6 hours'),
-  ('10000000-0000-4000-8000-000000000021', 'TMP-PND21', 'Nagercoil Ninjas',     'Jebin Samuel',    '9000000021', 'captain21@example.com', '9000000021', 'pending_payment', 'Check UID #3 screenshot', true, now() - interval '4 hours'),
+  ('10000000-0000-4000-8000-000000000021', 'TMP-PND21', 'Nagercoil Ninjas',     'Jebin Samuel',    '9000000021', 'captain21@example.com', '9000000021', 'pending_payment', 'Check player #3 contact details', true, now() - interval '4 hours'),
   ('10000000-0000-4000-8000-000000000022', 'TMP-PND22', 'Karur Knights',        'Santhosh V',      '9000000022', 'captain22@example.com', '9000000022', 'pending_payment', 'Draft created', true, now() - interval '2 hours'),
   ('10000000-0000-4000-8000-000000000023', 'TMP-CNC23', 'Ooty Outlaws',         'Gokul Krishnan',  '9000000023', 'captain23@example.com', '9000000023', 'cancelled',       'Captain requested withdrawal', true, now() - interval '3 days'),
   ('10000000-0000-4000-8000-000000000024', 'RGN-DSQ24', 'Dindigul Dragoons',    'Bala Murugan',    '9000000024', 'captain24@example.com', '9000000024', 'disqualified',    'Emulator detected in screening', true, now() - interval '2 days');
 
 -- -----------------------------------------------------------------------------
--- 2. PLAYERS (4 starters + optional substitute per squad, UIDs starting 9000)
+-- 2. PLAYERS (4 starters + optional substitute per squad, 900000xxxx fake mobiles)
 -- -----------------------------------------------------------------------------
-insert into public.players (squad_id, ign, ff_uid, role, verified, is_test)
+insert into public.players (squad_id, player_name, player_phone, player_email, role, verified, is_test)
 select
   s.id,
   case gs.slot
-    when 1 then split_part(s.squad_name, ' ', 1) || '_IGL'
-    when 2 then split_part(s.squad_name, ' ', 1) || '_RUSH'
-    when 3 then split_part(s.squad_name, ' ', 1) || '_SNIP'
-    when 4 then split_part(s.squad_name, ' ', 1) || '_SUPP'
-    else split_part(s.squad_name, ' ', 1) || '_SUB'
-  end as ign,
-  (9000000000 + (right(s.id::text, 2)::integer * 10) + gs.slot)::text as ff_uid,
+    when 1 then s.captain_name
+    when 2 then split_part(s.squad_name, ' ', 1) || ' Player 2'
+    when 3 then split_part(s.squad_name, ' ', 1) || ' Player 3'
+    when 4 then split_part(s.squad_name, ' ', 1) || ' Player 4'
+    else split_part(s.squad_name, ' ', 1) || ' Substitute'
+  end as player_name,
+  (9000001000 + (right(s.id::text, 2)::integer * 10) + gs.slot)::text as player_phone,
+  'player' || right(s.id::text, 2) || '.' || gs.slot::text || '@example.com' as player_email,
   case when gs.slot = 5 then 'substitute' else 'player' end as role,
   case when s.status = 'confirmed' then true else false end as verified,
   true as is_test
@@ -166,7 +167,7 @@ insert into public.matches (
 -- -----------------------------------------------------------------------------
 insert into public.announcements (title, body, tag, pinned, is_test, created_at) values
   ('RAGNAROK REGISTRATIONS OPEN — ₹8,000 PRIZE POOL',
-   'Squad registrations are live at ₹149 per squad until 18 December 2026, 23:59 IST. Upload player profile proofs during Step 2 to lock your slot.',
+   'Squad registrations are live at ₹149 per squad until 18 December 2026, 23:59 IST. Enter your squad and player contact details during registration to lock your slot.',
    'INFO', true, true, now() - interval '4 days'),
   ('RULES UPDATE: MOBILE ONLY & POV RECORDING',
    'PC emulators, triggers, and panel configs are strictly banned. Semifinal and Final squads must keep full POV screen recordings ready for referee inspection.',

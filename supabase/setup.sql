@@ -84,8 +84,11 @@ create index if not exists idx_squads_status
 create table if not exists public.players (
   id uuid primary key default gen_random_uuid(),
   squad_id uuid not null references public.squads(id) on delete cascade,
-  ign text not null,
-  ff_uid text not null unique,
+  player_name text,
+  player_phone text,
+  player_email text,
+  ign text,
+  ff_uid text,
   role text not null check (role in ('player', 'substitute')),
   proof_url text,
   verified boolean not null default false,
@@ -94,12 +97,78 @@ create table if not exists public.players (
 );
 
 alter table public.players
+  add column if not exists player_name text,
+  add column if not exists player_phone text,
+  add column if not exists player_email text,
   add column if not exists proof_url text,
   add column if not exists verified boolean not null default false,
   add column if not exists is_test boolean not null default false;
 
-create unique index if not exists idx_players_ff_uid_unique
-  on public.players (ff_uid);
+alter table public.players
+  alter column ign drop not null,
+  alter column ff_uid drop not null;
+
+alter table public.players
+  drop constraint if exists players_ff_uid_key;
+
+drop index if exists public.idx_players_ff_uid_unique;
+
+do $$
+declare
+  v_con record;
+  v_idx record;
+begin
+  for v_con in
+    select c.conname
+    from pg_constraint c
+    join pg_class t on t.oid = c.conrelid
+    join pg_namespace n on n.oid = t.relnamespace
+    where n.nspname = 'public'
+      and t.relname = 'players'
+      and c.contype = 'u'
+      and array_length(c.conkey, 1) = 1
+      and exists (
+        select 1
+        from pg_attribute a
+        where a.attrelid = t.oid
+          and a.attnum = c.conkey[1]
+          and a.attname = 'ff_uid'
+      )
+  loop
+    execute format('alter table public.players drop constraint if exists %I', v_con.conname);
+  end loop;
+
+  for v_idx in
+    select i.relname as idxname
+    from pg_index ix
+    join pg_class t on t.oid = ix.indrelid
+    join pg_class i on i.oid = ix.indexrelid
+    join pg_namespace n on n.oid = t.relnamespace
+    where n.nspname = 'public'
+      and t.relname = 'players'
+      and ix.indisunique = true
+      and ix.indisprimary = false
+      and ix.indnkeyatts = 1
+      and exists (
+        select 1
+        from pg_attribute a
+        where a.attrelid = t.oid
+          and a.attnum = any(ix.indkey::int2[])
+          and a.attname = 'ff_uid'
+      )
+  loop
+    execute format('drop index if exists public.%I', v_idx.idxname);
+  end loop;
+end $$;
+
+update public.players
+set player_name = ign
+where player_name is null
+  and ign is not null;
+
+create index if not exists idx_players_player_phone
+  on public.players (player_phone)
+  where player_phone is not null;
 
 create index if not exists idx_players_squad_id
   on public.players (squad_id);
@@ -435,6 +504,140 @@ grant execute on function public.get_my_match_room_credentials() to authenticate
 -- -----------------------------------------------------------------------------
 -- 9B. CLEANUP EXPIRED PENDING SQUADS + ATOMIC REGISTER / RESUME RPC
 -- -----------------------------------------------------------------------------
+create or replace function public.is_squad_active(p_squad_id uuid)
+returns boolean
+language sql
+stable
+set search_path = public
+as $$
+  select exists (
+    select 1
+    from public.squads sq
+    where sq.id = p_squad_id
+      and (
+        sq.status = 'confirmed'
+        or (
+          sq.status = 'pending_payment'
+          and (
+            sq.expires_at >= now()
+            or sq.manual_payment_claimed_at is not null
+            or coalesce(sq.manual_payment_status, 'none') = 'under_review'
+            or exists (
+              select 1
+              from public.payments pay
+              where pay.squad_id = sq.id
+                and pay.status in ('created', 'authorized', 'captured', 'paid')
+            )
+          )
+        )
+      )
+  );
+$$;
+
+revoke execute on function public.is_squad_active(uuid)
+  from public, anon, authenticated;
+grant execute on function public.is_squad_active(uuid)
+  to service_role;
+
+create or replace function public.enforce_unique_active_player_phone()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_phone text;
+  v_conflict_squad_id uuid;
+begin
+  v_phone := nullif(trim(coalesce(new.player_phone, '')), '');
+  if v_phone is null then
+    return new;
+  end if;
+
+  if not public.is_squad_active(new.squad_id) then
+    return new;
+  end if;
+
+  perform pg_advisory_xact_lock(hashtext('player_phone:' || v_phone));
+
+  select p.squad_id
+  into v_conflict_squad_id
+  from public.players p
+  where p.player_phone = v_phone
+    and p.id <> coalesce(new.id, '00000000-0000-0000-0000-000000000000'::uuid)
+    and public.is_squad_active(p.squad_id)
+  limit 1;
+
+  if v_conflict_squad_id is not null then
+    raise exception 'DUPLICATE_PLAYER_MOBILE:%', v_phone
+      using errcode = '23505';
+  end if;
+
+  return new;
+end;
+$$;
+
+revoke execute on function public.enforce_unique_active_player_phone()
+  from public, anon, authenticated;
+grant execute on function public.enforce_unique_active_player_phone()
+  to service_role;
+
+drop trigger if exists trg_players_unique_active_phone on public.players;
+create trigger trg_players_unique_active_phone
+  before insert or update of player_phone, squad_id on public.players
+  for each row
+  execute function public.enforce_unique_active_player_phone();
+
+create or replace function public.enforce_squad_reactivation_player_phones()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_phone text;
+begin
+  if new.status not in ('pending_payment', 'confirmed') then
+    return new;
+  end if;
+  if old.status in ('pending_payment', 'confirmed') then
+    return new;
+  end if;
+
+  for v_phone in
+    select p.player_phone
+    from public.players p
+    where p.squad_id = new.id
+      and nullif(trim(coalesce(p.player_phone, '')), '') is not null
+  loop
+    perform pg_advisory_xact_lock(hashtext('player_phone:' || v_phone));
+    if exists (
+      select 1
+      from public.players p2
+      where p2.player_phone = v_phone
+        and p2.squad_id <> new.id
+        and public.is_squad_active(p2.squad_id)
+    ) then
+      raise exception 'DUPLICATE_PLAYER_MOBILE:%', v_phone
+        using errcode = '23505';
+    end if;
+  end loop;
+
+  return new;
+end;
+$$;
+
+revoke execute on function public.enforce_squad_reactivation_player_phones()
+  from public, anon, authenticated;
+grant execute on function public.enforce_squad_reactivation_player_phones()
+  to service_role;
+
+drop trigger if exists trg_squads_reactivation_player_phones on public.squads;
+create trigger trg_squads_reactivation_player_phones
+  before update of status on public.squads
+  for each row
+  execute function public.enforce_squad_reactivation_player_phones();
+
 create or replace function public.cleanup_expired_pending_squads()
 returns integer
 language plpgsql
@@ -493,7 +696,7 @@ declare
   v_confirmed_count integer;
   v_squad_id uuid;
   v_squad_code text;
-  v_dup_uid text;
+  v_dup_mobile text;
   v_expiry interval := make_interval(mins => greatest(1, coalesce(p_expiry_minutes, 30)));
 begin
   -- 0. Release expired pending_payment squads (> 30 min) before checking duplicates
@@ -523,6 +726,27 @@ begin
     raise exception 'CAPACITY_FULL';
   end if;
 
+  -- Reject duplicate player mobile inside the same submitted squad
+  select m.mobile into v_dup_mobile
+  from (
+    select
+      case
+        when length(regexp_replace(coalesce(elem ->> 'mobile', ''), '\D', '', 'g')) = 12
+          and regexp_replace(coalesce(elem ->> 'mobile', ''), '\D', '', 'g') like '91%'
+        then substr(regexp_replace(coalesce(elem ->> 'mobile', ''), '\D', '', 'g'), 3)
+        else regexp_replace(coalesce(elem ->> 'mobile', ''), '\D', '', 'g')
+      end as mobile
+    from jsonb_array_elements(p_players) as elem
+  ) m
+  where m.mobile <> ''
+  group by m.mobile
+  having count(*) > 1
+  limit 1;
+
+  if v_dup_mobile is not null then
+    raise exception 'DUPLICATE_PLAYER_MOBILE:%', v_dup_mobile;
+  end if;
+
   -- 2. Resume check: same captain phone + same squad name with active pending_payment
   select sq.id, sq.squad_code
   into v_squad_id, v_squad_code
@@ -548,18 +772,25 @@ begin
       raise exception 'DUPLICATE_EMAIL';
     end if;
 
-    -- Ensure none of the submitted UIDs belong to a DIFFERENT squad
-    select p.ff_uid into v_dup_uid
+    -- Ensure none of the submitted player mobiles belong to a DIFFERENT active squad
+    select p.player_phone into v_dup_mobile
     from public.players p
     where p.squad_id <> v_squad_id
-      and p.ff_uid in (
-        select elem ->> 'ff_uid'
+      and public.is_squad_active(p.squad_id)
+      and p.player_phone in (
+        select
+          case
+            when length(regexp_replace(coalesce(elem ->> 'mobile', ''), '\D', '', 'g')) = 12
+              and regexp_replace(coalesce(elem ->> 'mobile', ''), '\D', '', 'g') like '91%'
+            then substr(regexp_replace(coalesce(elem ->> 'mobile', ''), '\D', '', 'g'), 3)
+            else regexp_replace(coalesce(elem ->> 'mobile', ''), '\D', '', 'g')
+          end
         from jsonb_array_elements(p_players) as elem
       )
     limit 1;
 
-    if v_dup_uid is not null then
-      raise exception 'DUPLICATE_UID:%', v_dup_uid;
+    if v_dup_mobile is not null then
+      raise exception 'DUPLICATE_PLAYER_MOBILE:%', v_dup_mobile;
     end if;
 
     update public.squads
@@ -572,11 +803,17 @@ begin
 
     delete from public.players where squad_id = v_squad_id;
 
-    insert into public.players (squad_id, ign, ff_uid, role)
+    insert into public.players (squad_id, player_name, player_phone, player_email, role)
     select
       v_squad_id,
-      elem ->> 'ign',
-      elem ->> 'ff_uid',
+      trim(elem ->> 'name'),
+      case
+        when length(regexp_replace(coalesce(elem ->> 'mobile', ''), '\D', '', 'g')) = 12
+          and regexp_replace(coalesce(elem ->> 'mobile', ''), '\D', '', 'g') like '91%'
+        then substr(regexp_replace(coalesce(elem ->> 'mobile', ''), '\D', '', 'g'), 3)
+        else regexp_replace(coalesce(elem ->> 'mobile', ''), '\D', '', 'g')
+      end,
+      lower(trim(elem ->> 'email')),
       elem ->> 'role'
     from jsonb_array_elements(p_players) as elem;
 
@@ -614,17 +851,24 @@ begin
     raise exception 'DUPLICATE_EMAIL';
   end if;
 
-  -- 5. Check duplicate Free Fire UID across tournament
-  select p.ff_uid into v_dup_uid
+  -- 5. Check duplicate player mobile across active squads
+  select p.player_phone into v_dup_mobile
   from public.players p
-  where p.ff_uid in (
-    select elem ->> 'ff_uid'
-    from jsonb_array_elements(p_players) as elem
-  )
+  where public.is_squad_active(p.squad_id)
+    and p.player_phone in (
+      select
+        case
+          when length(regexp_replace(coalesce(elem ->> 'mobile', ''), '\D', '', 'g')) = 12
+            and regexp_replace(coalesce(elem ->> 'mobile', ''), '\D', '', 'g') like '91%'
+          then substr(regexp_replace(coalesce(elem ->> 'mobile', ''), '\D', '', 'g'), 3)
+          else regexp_replace(coalesce(elem ->> 'mobile', ''), '\D', '', 'g')
+        end
+      from jsonb_array_elements(p_players) as elem
+    )
   limit 1;
 
-  if v_dup_uid is not null then
-    raise exception 'DUPLICATE_UID:%', v_dup_uid;
+  if v_dup_mobile is not null then
+    raise exception 'DUPLICATE_PLAYER_MOBILE:%', v_dup_mobile;
   end if;
 
   -- 6. Atomic insert into squads + players (30-minute expiry window)
@@ -650,11 +894,17 @@ begin
   )
   returning id into v_squad_id;
 
-  insert into public.players (squad_id, ign, ff_uid, role)
+  insert into public.players (squad_id, player_name, player_phone, player_email, role)
   select
     v_squad_id,
-    elem ->> 'ign',
-    elem ->> 'ff_uid',
+    trim(elem ->> 'name'),
+    case
+      when length(regexp_replace(coalesce(elem ->> 'mobile', ''), '\D', '', 'g')) = 12
+        and regexp_replace(coalesce(elem ->> 'mobile', ''), '\D', '', 'g') like '91%'
+      then substr(regexp_replace(coalesce(elem ->> 'mobile', ''), '\D', '', 'g'), 3)
+      else regexp_replace(coalesce(elem ->> 'mobile', ''), '\D', '', 'g')
+    end,
+    lower(trim(elem ->> 'email')),
     elem ->> 'role'
   from jsonb_array_elements(p_players) as elem;
 
