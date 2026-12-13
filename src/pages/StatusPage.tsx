@@ -21,6 +21,7 @@ import { Badge, Card, NeonButton, ParallaxBackground } from '../components/ui';
 import { EVENT_CONFIG } from '../config/event';
 import { API_ERROR_MESSAGES, ApiError, apiFetch } from '../lib/api';
 import { haptic } from '../lib/haptics';
+import { maskMobile } from '../lib/playerContact';
 
 interface LookupResult {
   squadCode: string;
@@ -298,16 +299,18 @@ export function StatusPage() {
               <div className="grid gap-2.5 sm:grid-cols-2">
                 {result.players.map((p, idx) => (
                   <div
-                    key={`${p.ff_uid}-${idx}`}
+                    key={`${p.name}-${idx}`}
                     className="rounded-lg border border-white/[0.07] bg-white/[0.02] px-3.5 py-3"
                   >
                     <div className="flex items-center justify-between text-[10px] font-medium tracking-[0.1em] uppercase">
                       <span className={p.role === 'substitute' ? 'text-[#FFE600]' : 'text-muted'}>
                         {p.role === 'substitute' ? 'Substitute' : `Player ${idx + 1}`}
                       </span>
-                      <span className="font-mono text-muted">{p.ff_uid}</span>
+                      {p.mobile && (
+                        <span className="font-mono text-muted">{maskMobile(p.mobile)}</span>
+                      )}
                     </div>
-                    <div className="mt-1 text-sm font-medium text-white">{p.ign}</div>
+                    <div className="mt-1 text-sm font-medium text-white">{p.name}</div>
                   </div>
                 ))}
               </div>

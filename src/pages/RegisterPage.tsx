@@ -10,7 +10,6 @@ import {
   CreditCard,
   Edit3,
   ExternalLink,
-  ImagePlus,
   Instagram,
   Loader2,
   Lock,
@@ -18,7 +17,6 @@ import {
   RefreshCw,
   Share2,
   ShieldAlert,
-  Trash2,
   UserPlus,
   Users,
   XCircle,
@@ -33,7 +31,6 @@ import { PageMeta } from '../components/seo/PageMeta';
 import {
   Badge,
   Card,
-
   NeonButton,
   ParallaxBackground,
 } from '../components/ui';
@@ -42,11 +39,9 @@ import {
   API_ERROR_MESSAGES,
   ApiError,
   apiFetch,
-  apiUrl,
-  parseXhrJsonResponse,
 } from '../lib/api';
 import { haptic } from '../lib/haptics';
-import { compressProfileScreenshot } from '../lib/imageCompress';
+import { EMAIL_RE, maskMobile, normalizeIndianMobile } from '../lib/playerContact';
 
 interface RazorpaySuccessResponse {
   razorpay_order_id: string;
@@ -96,50 +91,58 @@ interface AvailabilityState {
 }
 
 interface PlayerForm {
-  ign: string;
-  ff_uid: string;
-  touchedIgn?: boolean;
-  touchedUid?: boolean;
-  proofFile?: File;
-  proofPreviewUrl?: string;
-  proofSizeKb?: number;
-  proofError?: string;
-  serverError?: string;
-  lookupNickname?: string;
-  lookupConfirmed?: boolean;
+  name: string;
+  mobile: string;
+  email: string;
+  touchedName?: boolean;
+  touchedMobile?: boolean;
+  touchedEmail?: boolean;
+  serverNameError?: string;
+  serverMobileError?: string;
+  serverEmailError?: string;
 }
 
 interface VerifyPlayerApiResult {
   index: number;
-  ff_uid: string;
+  mobile: string;
   status: 'ok' | 'duplicate_in_tournament' | 'invalid';
   message?: string;
-  lookupNickname?: string | null;
+  nameError?: string;
+  mobileError?: string;
+  emailError?: string;
+  skipped?: boolean;
 }
 
 const STEP_LABELS = ['Squad Details', 'Players', 'Review', 'Pay ₹149'];
 
 const INITIAL_STARTERS: [PlayerForm, PlayerForm, PlayerForm, PlayerForm] = [
-  { ign: '', ff_uid: '' },
-  { ign: '', ff_uid: '' },
-  { ign: '', ff_uid: '' },
-  { ign: '', ff_uid: '' },
+  { name: '', mobile: '', email: '' },
+  { name: '', mobile: '', email: '' },
+  { name: '', mobile: '', email: '' },
+  { name: '', mobile: '', email: '' },
 ];
 
+const EMPTY_SUB: PlayerForm = { name: '', mobile: '', email: '' };
+
 /**
- * Draft persistence: non-sensitive progress only (squad/player names and IDs).
- * Phone numbers, emails and screenshots are deliberately never stored.
+ * Draft persistence in sessionStorage (tab-scoped, cleared on confirmation).
+ * Version bumped to v2 so legacy v1 (IGN/UID) drafts are ignored.
  */
-const DRAFT_KEY = 'ragnarok.register.draft.v1';
+const DRAFT_KEY = 'ragnarok.register.draft.v2';
 
 interface RegistrationDraft {
   squadName: string;
   captainName: string;
+  captainPhone: string;
+  sameAsPhone: boolean;
+  captainWhatsapp: string;
+  captainEmail: string;
   hasSubstitute: boolean;
-  starters: { ign: string; ff_uid: string }[];
-  substitute: { ign: string; ff_uid: string };
+  starters: { name: string; mobile: string; email: string }[];
+  substitute: { name: string; mobile: string; email: string };
   agreeRules: boolean;
   confirmAge: boolean;
+  confirmPlayerConsent: boolean;
 }
 
 function readInitialDraft(): RegistrationDraft | null {
@@ -147,53 +150,12 @@ function readInitialDraft(): RegistrationDraft | null {
     const raw = window.sessionStorage.getItem(DRAFT_KEY);
     return raw ? (JSON.parse(raw) as RegistrationDraft) : null;
   } catch {
-    // Storage unavailable (private mode / quota) — continue without a draft.
     return null;
   }
 }
 
-/**
- * XHR upload so we can surface genuine transfer progress (fetch has no upload
- * progress events). Behaviour is otherwise identical to the fetch call.
- */
-function uploadWithProgress(
-  path: string,
-  formData: FormData,
-  onProgress: (percent: number) => void
-): Promise<unknown> {
-  return new Promise((resolve, reject) => {
-    const xhr = new XMLHttpRequest();
-    xhr.open('POST', apiUrl(path));
-    xhr.setRequestHeader('Accept', 'application/json');
-    xhr.timeout = 45_000;
-    xhr.upload.onprogress = (event) => {
-      if (!event.lengthComputable || event.total === 0) return;
-      onProgress(Math.min(99, Math.round((event.loaded / event.total) * 100)));
-    };
-    xhr.onload = () => {
-      try {
-        const data = parseXhrJsonResponse(
-          path,
-          xhr.status,
-          xhr.getResponseHeader('content-type'),
-          xhr.responseText
-        );
-        onProgress(100);
-        resolve(data);
-      } catch (err) {
-        reject(err);
-      }
-    };
-    xhr.onerror = () =>
-      reject(
-        new ApiError(API_ERROR_MESSAGES.UNREACHABLE, null, path, `Network error · ${path}`)
-      );
-    xhr.ontimeout = () =>
-      reject(
-        new ApiError(API_ERROR_MESSAGES.UNREACHABLE, null, path, `Request timed out · ${path}`)
-      );
-    xhr.send(formData);
-  });
+function isPlayerEmpty(p: PlayerForm): boolean {
+  return !p.name.trim() && !p.mobile.trim() && !p.email.trim();
 }
 
 export function RegisterPage() {
@@ -220,18 +182,27 @@ export function RegisterPage() {
   const [captainName, setCaptainName] = useState(() =>
     typeof initialDraft?.captainName === 'string' ? initialDraft.captainName : ''
   );
-  const [captainPhone, setCaptainPhone] = useState('');
-  const [sameAsPhone, setSameAsPhone] = useState(true);
-  const [captainWhatsapp, setCaptainWhatsapp] = useState('');
-  const [captainEmail, setCaptainEmail] = useState('');
+  const [captainPhone, setCaptainPhone] = useState(() =>
+    typeof initialDraft?.captainPhone === 'string' ? initialDraft.captainPhone : ''
+  );
+  const [sameAsPhone, setSameAsPhone] = useState(() =>
+    initialDraft?.sameAsPhone !== undefined ? Boolean(initialDraft.sameAsPhone) : true
+  );
+  const [captainWhatsapp, setCaptainWhatsapp] = useState(() =>
+    typeof initialDraft?.captainWhatsapp === 'string' ? initialDraft.captainWhatsapp : ''
+  );
+  const [captainEmail, setCaptainEmail] = useState(() =>
+    typeof initialDraft?.captainEmail === 'string' ? initialDraft.captainEmail : ''
+  );
 
   // Step 2: Players
   const [starters, setStarters] = useState<[PlayerForm, PlayerForm, PlayerForm, PlayerForm]>(() =>
     Array.isArray(initialDraft?.starters) && initialDraft.starters.length === 4
       ? (INITIAL_STARTERS.map((p, i) => ({
           ...p,
-          ign: initialDraft.starters[i]?.ign ?? '',
-          ff_uid: initialDraft.starters[i]?.ff_uid ?? '',
+          name: initialDraft.starters[i]?.name ?? '',
+          mobile: initialDraft.starters[i]?.mobile ?? '',
+          email: initialDraft.starters[i]?.email ?? '',
         })) as [PlayerForm, PlayerForm, PlayerForm, PlayerForm])
       : INITIAL_STARTERS
   );
@@ -241,26 +212,28 @@ export function RegisterPage() {
   const [substitute, setSubstitute] = useState<PlayerForm>(() =>
     initialDraft?.substitute
       ? {
-          ign: initialDraft.substitute.ign ?? '',
-          ff_uid: initialDraft.substitute.ff_uid ?? '',
+          name: initialDraft.substitute.name ?? '',
+          mobile: initialDraft.substitute.mobile ?? '',
+          email: initialDraft.substitute.email ?? '',
         }
-      : { ign: '', ff_uid: '' }
+      : EMPTY_SUB
   );
   const [step2Attempted, setStep2Attempted] = useState(false);
   const [verifyingPlayers, setVerifyingPlayers] = useState(false);
 
-  // Step 3: Agreements
+  // Step 3: Agreements & Consent
   const [agreeRules, setAgreeRules] = useState(() => Boolean(initialDraft?.agreeRules));
   const [confirmAge, setConfirmAge] = useState(() => Boolean(initialDraft?.confirmAge));
+  const [confirmPlayerConsent, setConfirmPlayerConsent] = useState(() =>
+    Boolean(initialDraft?.confirmPlayerConsent)
+  );
 
   // Step 4: Server & Payment state
   const [createdSquadId, setCreatedSquadId] = useState<string | null>(null);
   const [registrationToken, setRegistrationToken] = useState<string | null>(null);
-  const [proofsUploaded, setProofsUploaded] = useState(false);
   const [processing, setProcessing] = useState(false);
   const [checkoutOpen, setCheckoutOpen] = useState(false);
   const [verifying, setVerifying] = useState(false);
-  const [uploadProgress, setUploadProgress] = useState<number | null>(null);
   const [manualSquadCode, setManualSquadCode] = useState<string | null>(null);
   const [manualUnderReview, setManualUnderReview] = useState(false);
   const [manualClaiming, setManualClaiming] = useState(false);
@@ -273,7 +246,11 @@ export function RegisterPage() {
       initialDraft &&
         (initialDraft.squadName?.trim() ||
           initialDraft.captainName?.trim() ||
-          initialDraft.starters?.some((p) => p.ign?.trim() || p.ff_uid?.trim()))
+          initialDraft.captainPhone?.trim() ||
+          initialDraft.captainEmail?.trim() ||
+          initialDraft.starters?.some(
+            (p) => p.name?.trim() || p.mobile?.trim() || p.email?.trim()
+          ))
     )
   );
   const skipInitialPersist = useRef(true);
@@ -316,8 +293,6 @@ export function RegisterPage() {
       })
       .catch(() => {
         if (!active) return;
-        // Never infer availability when the server cannot be reached: the form
-        // stays locked until a verified response arrives.
         setAvailability((prev) => ({
           ...prev,
           loading: false,
@@ -335,7 +310,7 @@ export function RegisterPage() {
     };
   }, [availabilityAttempt]);
 
-  // Persist progress. Only non-sensitive fields leave the component.
+  // Persist tab-scoped progress in sessionStorage
   useEffect(() => {
     if (skipInitialPersist.current) {
       skipInitialPersist.current = false;
@@ -345,18 +320,28 @@ export function RegisterPage() {
       const isEmpty =
         !squadName.trim() &&
         !captainName.trim() &&
-        starters.every((p) => !p.ign.trim() && !p.ff_uid.trim()) &&
-        !substitute.ign.trim() &&
-        !substitute.ff_uid.trim();
+        !captainPhone.trim() &&
+        !captainEmail.trim() &&
+        starters.every(isPlayerEmpty) &&
+        isPlayerEmpty(substitute);
       if (isEmpty) return;
       const draft: RegistrationDraft = {
         squadName,
         captainName,
+        captainPhone,
+        sameAsPhone,
+        captainWhatsapp,
+        captainEmail,
         hasSubstitute,
-        starters: starters.map(({ ign, ff_uid }) => ({ ign, ff_uid })),
-        substitute: { ign: substitute.ign, ff_uid: substitute.ff_uid },
+        starters: starters.map(({ name, mobile, email }) => ({ name, mobile, email })),
+        substitute: {
+          name: substitute.name,
+          mobile: substitute.mobile,
+          email: substitute.email,
+        },
         agreeRules,
         confirmAge,
+        confirmPlayerConsent,
       };
       window.sessionStorage.setItem(DRAFT_KEY, JSON.stringify(draft));
     } catch {
@@ -365,106 +350,156 @@ export function RegisterPage() {
   }, [
     squadName,
     captainName,
+    captainPhone,
+    sameAsPhone,
+    captainWhatsapp,
+    captainEmail,
     hasSubstitute,
     starters,
     substitute,
     agreeRules,
     confirmAge,
+    confirmPlayerConsent,
   ]);
 
   const effectiveWhatsapp = sameAsPhone ? captainPhone : captainWhatsapp;
 
-  // Instant UID duplicate detection across starters + optional sub
-  const uidCounts = useMemo(() => {
-    const counts = new Map<string, number>();
-    const list = hasSubstitute ? [...starters, substitute] : starters;
+  const activeSubIncluded = hasSubstitute && !isPlayerEmpty(substitute);
+
+  // Instant duplicate mobile & email detection across starters + active substitute
+  const { mobileCounts, emailCounts } = useMemo(() => {
+    const mCounts = new Map<string, number>();
+    const eCounts = new Map<string, number>();
+    const list = activeSubIncluded ? [...starters, substitute] : starters;
     for (const p of list) {
-      const uid = p.ff_uid.trim();
-      if (uid.length > 0) {
-        counts.set(uid, (counts.get(uid) ?? 0) + 1);
+      const normMobile = normalizeIndianMobile(p.mobile);
+      if (normMobile) {
+        mCounts.set(normMobile, (mCounts.get(normMobile) ?? 0) + 1);
+      }
+      const normEmail = p.email.trim().toLowerCase();
+      if (EMAIL_RE.test(normEmail)) {
+        eCounts.set(normEmail, (eCounts.get(normEmail) ?? 0) + 1);
       }
     }
-    return counts;
-  }, [starters, substitute, hasSubstitute]);
+    return { mobileCounts: mCounts, emailCounts: eCounts };
+  }, [starters, substitute, activeSubIncluded]);
 
-  const getPlayerValidation = (p: PlayerForm, isRequiredProof: boolean) => {
-    const trimmedIgn = p.ign.trim();
-    const uid = p.ff_uid.trim();
-
-    const ignValid = trimmedIgn.length >= 1 && trimmedIgn.length <= 20;
-    const uidFormatValid = /^\d{8,12}$/.test(uid);
-    const isDuplicateInSquad = uid.length > 0 && (uidCounts.get(uid) ?? 0) > 1;
-    const proofPresent = !isRequiredProof || Boolean(p.proofFile);
-    const noServerError = !p.serverError;
-    const lookupOk = !p.lookupNickname || Boolean(p.lookupConfirmed);
-
-    let ignError: string | null = null;
-    if (!ignValid && (p.touchedIgn || step2Attempted)) {
-      ignError = 'Enter an in-game name (1–20 characters).';
+  const getPlayerValidation = (p: PlayerForm, isSub: boolean) => {
+    if (isSub && isPlayerEmpty(p)) {
+      return {
+        isValid: true,
+        isEmptyOptional: true,
+        nameError: null as string | null,
+        mobileError: null as string | null,
+        emailError: null as string | null,
+      };
     }
 
-    let uidError: string | null = null;
-    if (isDuplicateInSquad) {
-      uidError = 'Same UID entered twice in this squad.';
-    } else if (!uidFormatValid && (p.touchedUid || step2Attempted || uid.length > 0)) {
-      uidError = 'Enter a valid Free Fire UID (numbers only)';
-    } else if (p.serverError) {
-      uidError = p.serverError;
+    const trimmedName = p.name.trim();
+    const normMobile = normalizeIndianMobile(p.mobile);
+    const trimmedEmail = p.email.trim().toLowerCase();
+
+    const nameValid = trimmedName.length >= 2 && trimmedName.length <= 60;
+    const mobileFormatValid = Boolean(normMobile);
+    const emailFormatValid = EMAIL_RE.test(trimmedEmail) && trimmedEmail.length <= 254;
+    const isDuplicateMobile = Boolean(normMobile && (mobileCounts.get(normMobile) ?? 0) > 1);
+    const isDuplicateEmail = Boolean(
+      emailFormatValid && (emailCounts.get(trimmedEmail) ?? 0) > 1
+    );
+
+    const anySubStarted = isSub && !isPlayerEmpty(p);
+
+    let nameError: string | null = null;
+    if (p.serverNameError) {
+      nameError = p.serverNameError;
+    } else if (!nameValid && (p.touchedName || step2Attempted || anySubStarted)) {
+      nameError = 'Enter full name (2–60 characters).';
     }
 
-    let proofError: string | null = p.proofError ?? null;
-    if (!proofError && isRequiredProof && !p.proofFile && step2Attempted) {
-      proofError = 'Profile screenshot is required (JPG/PNG/WebP, max 3 MB).';
+    let mobileError: string | null = null;
+    if (isDuplicateMobile) {
+      mobileError = 'Duplicate mobile number within this squad.';
+    } else if (p.serverMobileError) {
+      mobileError = p.serverMobileError;
+    } else if (
+      !mobileFormatValid &&
+      (p.touchedMobile || step2Attempted || p.mobile.trim().length > 0 || anySubStarted)
+    ) {
+      mobileError = 'Enter a valid 10-digit Indian mobile starting with 6–9.';
+    }
+
+    let emailError: string | null = null;
+    if (isDuplicateEmail) {
+      emailError = 'Duplicate email address within this squad.';
+    } else if (p.serverEmailError) {
+      emailError = p.serverEmailError;
+    } else if (
+      !emailFormatValid &&
+      (p.touchedEmail || step2Attempted || p.email.trim().length > 0 || anySubStarted)
+    ) {
+      emailError = 'Enter a valid email address.';
     }
 
     const isValid =
-      ignValid &&
-      uidFormatValid &&
-      !isDuplicateInSquad &&
-      proofPresent &&
-      noServerError &&
-      lookupOk;
+      nameValid &&
+      mobileFormatValid &&
+      emailFormatValid &&
+      !isDuplicateMobile &&
+      !isDuplicateEmail &&
+      !p.serverNameError &&
+      !p.serverMobileError &&
+      !p.serverEmailError;
 
     return {
       isValid,
-      ignError,
-      uidError,
-      proofError,
+      isEmptyOptional: false,
+      nameError,
+      mobileError,
+      emailError,
     };
   };
 
   const allStep2LocallyValid = useMemo(() => {
     const startersOk = starters.every((p) => {
-      const trimmedIgn = p.ign.trim();
-      const uid = p.ff_uid.trim();
+      const trimmedName = p.name.trim();
+      const normMobile = normalizeIndianMobile(p.mobile);
+      const trimmedEmail = p.email.trim().toLowerCase();
       return (
-        trimmedIgn.length >= 1 &&
-        trimmedIgn.length <= 20 &&
-        /^\d{8,12}$/.test(uid) &&
-        (uidCounts.get(uid) ?? 0) === 1 &&
-        Boolean(p.proofFile) &&
-        !p.serverError &&
-        (!p.lookupNickname || Boolean(p.lookupConfirmed))
+        trimmedName.length >= 2 &&
+        trimmedName.length <= 60 &&
+        Boolean(normMobile) &&
+        (mobileCounts.get(normMobile!) ?? 0) === 1 &&
+        EMAIL_RE.test(trimmedEmail) &&
+        trimmedEmail.length <= 254 &&
+        (emailCounts.get(trimmedEmail) ?? 0) === 1 &&
+        !p.serverNameError &&
+        !p.serverMobileError &&
+        !p.serverEmailError
       );
     });
 
     if (!startersOk) return false;
 
-    if (hasSubstitute) {
-      const trimmedIgn = substitute.ign.trim();
-      const uid = substitute.ff_uid.trim();
+    if (hasSubstitute && !isPlayerEmpty(substitute)) {
+      const trimmedName = substitute.name.trim();
+      const normMobile = normalizeIndianMobile(substitute.mobile);
+      const trimmedEmail = substitute.email.trim().toLowerCase();
       return (
-        trimmedIgn.length >= 1 &&
-        trimmedIgn.length <= 20 &&
-        /^\d{8,12}$/.test(uid) &&
-        (uidCounts.get(uid) ?? 0) === 1 &&
-        !substitute.serverError &&
-        (!substitute.lookupNickname || Boolean(substitute.lookupConfirmed))
+        trimmedName.length >= 2 &&
+        trimmedName.length <= 60 &&
+        Boolean(normMobile) &&
+        (mobileCounts.get(normMobile!) ?? 0) === 1 &&
+        EMAIL_RE.test(trimmedEmail) &&
+        trimmedEmail.length <= 254 &&
+        (emailCounts.get(trimmedEmail) ?? 0) === 1 &&
+        !substitute.serverNameError &&
+        !substitute.serverMobileError &&
+        !substitute.serverEmailError
       );
     }
 
     return true;
-  }, [starters, substitute, hasSubstitute, uidCounts]);
+  }, [starters, substitute, hasSubstitute, mobileCounts, emailCounts]);
 
   const updateStarter = (index: number, patch: Partial<PlayerForm>) => {
     setStarters((prev) => {
@@ -474,70 +509,41 @@ export function RegisterPage() {
     });
   };
 
-  const handleScreenshotSelect = async (
-    target: 'starter' | 'sub',
-    index: number,
-    file: File | undefined
-  ) => {
-    if (!file) return;
-    try {
-      const compressed = await compressProfileScreenshot(file);
-      if (target === 'starter') {
-        if (starters[index].proofPreviewUrl) {
-          URL.revokeObjectURL(starters[index].proofPreviewUrl!);
-        }
-        updateStarter(index, {
-          proofFile: compressed.file,
-          proofPreviewUrl: compressed.previewUrl,
-          proofSizeKb: compressed.sizeKb,
-          proofError: undefined,
-        });
-      } else {
-        if (substitute.proofPreviewUrl) {
-          URL.revokeObjectURL(substitute.proofPreviewUrl);
-        }
-        setSubstitute((prev) => ({
-          ...prev,
-          proofFile: compressed.file,
-          proofPreviewUrl: compressed.previewUrl,
-          proofSizeKb: compressed.sizeKb,
-          proofError: undefined,
-        }));
-      }
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Invalid screenshot.';
-      if (target === 'starter') {
-        updateStarter(index, { proofError: msg });
-      } else {
-        setSubstitute((prev) => ({ ...prev, proofError: msg }));
-      }
-    }
+  const handleCopyCaptainToPlayer1 = () => {
+    const normalizedCapMobile =
+      normalizeIndianMobile(captainPhone) ?? captainPhone.trim();
+    updateStarter(0, {
+      name: captainName.trim(),
+      mobile: normalizedCapMobile,
+      email: captainEmail.trim().toLowerCase(),
+      touchedName: true,
+      touchedMobile: true,
+      touchedEmail: true,
+      serverNameError: undefined,
+      serverMobileError: undefined,
+      serverEmailError: undefined,
+    });
+    haptic('tap');
   };
 
-  const removeScreenshot = (target: 'starter' | 'sub', index: number) => {
-    if (target === 'starter') {
-      if (starters[index].proofPreviewUrl) {
-        URL.revokeObjectURL(starters[index].proofPreviewUrl!);
-      }
-      updateStarter(index, {
-        proofFile: undefined,
-        proofPreviewUrl: undefined,
-        proofSizeKb: undefined,
-        proofError: undefined,
-      });
-    } else {
-      if (substitute.proofPreviewUrl) {
-        URL.revokeObjectURL(substitute.proofPreviewUrl);
-      }
-      setSubstitute((prev) => ({
-        ...prev,
-        proofFile: undefined,
-        proofPreviewUrl: undefined,
-        proofSizeKb: undefined,
-        proofError: undefined,
-      }));
-    }
-  };
+  const buildPlayersPayload = () => [
+    ...starters.map((p) => ({
+      name: p.name.trim(),
+      mobile: normalizeIndianMobile(p.mobile) ?? p.mobile.trim(),
+      email: p.email.trim().toLowerCase(),
+      role: 'player' as const,
+    })),
+    ...(activeSubIncluded
+      ? [
+          {
+            name: substitute.name.trim(),
+            mobile: normalizeIndianMobile(substitute.mobile) ?? substitute.mobile.trim(),
+            email: substitute.email.trim().toLowerCase(),
+            role: 'substitute' as const,
+          },
+        ]
+      : []),
+  ];
 
   const focusField = (id: string) => {
     haptic('error');
@@ -560,8 +566,8 @@ export function RegisterPage() {
       focusField('squad-name');
       return false;
     }
-    if (captainName.trim().length < 2) {
-      setError('Captain full name is required.');
+    if (captainName.trim().length < 2 || captainName.trim().length > 60) {
+      setError('Captain full name must be 2 to 60 characters.');
       focusField('captain-name');
       return false;
     }
@@ -577,7 +583,7 @@ export function RegisterPage() {
       focusField('captain-whatsapp');
       return false;
     }
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(captainEmail.trim())) {
+    if (!EMAIL_RE.test(captainEmail.trim())) {
       setError('Enter a valid captain email address.');
       focusField('captain-email');
       return false;
@@ -590,33 +596,20 @@ export function RegisterPage() {
     setStep2Attempted(true);
 
     if (!allStep2LocallyValid) {
-      setError(
-        'Please complete every player IGN, 8–12 digit Free Fire UID, and required profile screenshot.'
-      );
-      const list = hasSubstitute ? [...starters, substitute] : starters;
-      const badIndex = list.findIndex((p) => !getPlayerValidation(p, true).isValid);
+      setError('Please complete all required player names, Indian mobile numbers, and emails.');
+      const list = activeSubIncluded ? [...starters, substitute] : starters;
+      const badIndex = list.findIndex((p, idx) => !getPlayerValidation(p, idx === 4).isValid);
       if (badIndex >= 0) {
-        const v = getPlayerValidation(list[badIndex], true);
+        const v = getPlayerValidation(list[badIndex], badIndex === 4);
         const base = badIndex === 4 ? 'player-sub' : `player-${badIndex}`;
-        focusField(v.ignError ? `${base}-ign` : v.uidError ? `${base}-uid` : `${base}-proof`);
+        focusField(v.nameError ? `${base}-name` : v.mobileError ? `${base}-mobile` : `${base}-email`);
       }
       return;
     }
 
     setVerifyingPlayers(true);
     try {
-      const payload = [
-        ...starters.map((p) => ({ ign: p.ign.trim(), ff_uid: p.ff_uid.trim(), role: 'player' })),
-        ...(hasSubstitute
-          ? [
-              {
-                ign: substitute.ign.trim(),
-                ff_uid: substitute.ff_uid.trim(),
-                role: 'substitute',
-              },
-            ]
-          : []),
-      ];
+      const payload = buildPlayersPayload();
 
       const data = await apiFetch<{
         allValid: boolean;
@@ -633,7 +626,6 @@ export function RegisterPage() {
 
       const results = (data.results ?? []) as VerifyPlayerApiResult[];
       let hasBlocking = false;
-      let needsLookupConfirm = false;
 
       setStarters((prev) => {
         const next = [...prev] as [PlayerForm, PlayerForm, PlayerForm, PlayerForm];
@@ -642,44 +634,49 @@ export function RegisterPage() {
           if (!r) continue;
           if (r.status !== 'ok') {
             hasBlocking = true;
-            next[i] = { ...next[i], serverError: r.message || 'Invalid player' };
-          } else {
-            const newLookup = r.lookupNickname ?? undefined;
-            const sameLookup = newLookup && next[i].lookupNickname === newLookup;
-            if (newLookup && !(sameLookup && next[i].lookupConfirmed)) {
-              needsLookupConfirm = true;
-            }
             next[i] = {
               ...next[i],
-              serverError: undefined,
-              lookupNickname: newLookup,
-              lookupConfirmed: sameLookup ? next[i].lookupConfirmed : false,
+              serverNameError: r.nameError,
+              serverMobileError:
+                r.mobileError ||
+                (!r.nameError && !r.emailError ? r.message || 'Invalid player' : undefined),
+              serverEmailError: r.emailError,
+            };
+          } else {
+            next[i] = {
+              ...next[i],
+              mobile: r.mobile || next[i].mobile,
+              email: next[i].email.trim().toLowerCase(),
+              serverNameError: undefined,
+              serverMobileError: undefined,
+              serverEmailError: undefined,
             };
           }
         }
         return next;
       });
 
-      if (hasSubstitute) {
+      if (activeSubIncluded) {
         const r = results.find((item) => item.index === 4);
         if (r) {
           if (r.status !== 'ok') {
             hasBlocking = true;
             setSubstitute((prev) => ({
               ...prev,
-              serverError: r.message || 'Invalid substitute',
+              serverNameError: r.nameError,
+              serverMobileError:
+                r.mobileError ||
+                (!r.nameError && !r.emailError ? r.message || 'Invalid substitute' : undefined),
+              serverEmailError: r.emailError,
             }));
           } else {
-            const newLookup = r.lookupNickname ?? undefined;
-            const sameLookup = newLookup && substitute.lookupNickname === newLookup;
-            if (newLookup && !(sameLookup && substitute.lookupConfirmed)) {
-              needsLookupConfirm = true;
-            }
             setSubstitute((prev) => ({
               ...prev,
-              serverError: undefined,
-              lookupNickname: newLookup,
-              lookupConfirmed: sameLookup ? prev.lookupConfirmed : false,
+              mobile: r.mobile || prev.mobile,
+              email: prev.email.trim().toLowerCase(),
+              serverNameError: undefined,
+              serverMobileError: undefined,
+              serverEmailError: undefined,
             }));
           }
         }
@@ -687,11 +684,6 @@ export function RegisterPage() {
 
       if (hasBlocking || !data.allValid) {
         setError('Resolve the highlighted player errors before continuing.');
-        return;
-      }
-
-      if (needsLookupConfirm) {
-        setError('Confirm the found in-game name(s) below before proceeding.');
         return;
       }
 
@@ -710,8 +702,10 @@ export function RegisterPage() {
   const handleStepNext = (targetStep: 2 | 4) => {
     if (targetStep === 2 && !validateStep1()) return;
     if (targetStep === 4) {
-      if (!agreeRules || !confirmAge) {
-        setError('Please accept the Rules & Refund Policy and confirm player age eligibility.');
+      if (!agreeRules || !confirmAge || !confirmPlayerConsent) {
+        setError(
+          'Please accept the Rules & Refund Policy, confirm player age eligibility, and confirm player data consent.'
+        );
         return;
       }
       setError(null);
@@ -732,24 +726,7 @@ export function RegisterPage() {
       let regToken = registrationToken;
 
       // 1. Register squad + players atomically on server
-      if (!squadId || (!proofsUploaded && !regToken)) {
-        const playersPayload = [
-          ...starters.map((p) => ({
-            ign: p.ign.trim(),
-            ff_uid: p.ff_uid.trim(),
-            role: 'player' as const,
-          })),
-          ...(hasSubstitute
-            ? [
-                {
-                  ign: substitute.ign.trim(),
-                  ff_uid: substitute.ff_uid.trim(),
-                  role: 'substitute' as const,
-                },
-              ]
-            : []),
-        ];
-
+      if (!squadId || !regToken) {
         const regData = await apiFetch<{
           squadId: string;
           squadCode: string;
@@ -764,7 +741,8 @@ export function RegisterPage() {
             captain_phone: captainPhone.trim(),
             captain_whatsapp: effectiveWhatsapp.trim(),
             captain_email: captainEmail.trim(),
-            players: playersPayload,
+            consent: confirmPlayerConsent,
+            players: buildPlayersPayload(),
           }),
         });
 
@@ -774,32 +752,7 @@ export function RegisterPage() {
         setRegistrationToken(regToken);
       }
 
-      // 2. Upload compressed player screenshots via server to private bucket "player-proofs"
-      if (!proofsUploaded) {
-        const formData = new FormData();
-        formData.append('squadId', squadId!);
-        if (regToken) {
-          formData.append('registrationToken', regToken);
-        }
-        for (const p of starters) {
-          if (p.proofFile) {
-            formData.append(`proof_${p.ff_uid.trim()}`, p.proofFile);
-          }
-        }
-        if (hasSubstitute && substitute.proofFile) {
-          formData.append(`proof_${substitute.ff_uid.trim()}`, substitute.proofFile);
-        }
-
-        await uploadWithProgress(
-          '/api/players/upload-proofs',
-          formData,
-          (percent) => setUploadProgress(percent)
-        );
-        setProofsUploaded(true);
-        setUploadProgress(null);
-      }
-
-      // 3. Create server-enforced Razorpay order (14900 paise)
+      // 2. Create server-enforced Razorpay order (14900 paise)
       const orderData = await apiFetch<{
         orderId: string;
         amount: number;
@@ -819,7 +772,7 @@ export function RegisterPage() {
         );
       }
 
-      // 4. Open Razorpay Checkout modal
+      // 3. Open Razorpay Checkout modal
       const checkout = new window.Razorpay({
         key: keyId,
         amount: orderData.amount,
@@ -908,9 +861,8 @@ export function RegisterPage() {
       setCheckoutOpen(true);
       checkout.open();
       setProcessing(false);
-      setUploadProgress(null);
     } catch (err) {
-      if (err instanceof ApiError && err.status === 401 && !proofsUploaded) {
+      if (err instanceof ApiError && err.status === 401) {
         setRegistrationToken(null);
       }
       const msg =
@@ -921,7 +873,6 @@ export function RegisterPage() {
             : API_ERROR_MESSAGES.UNREACHABLE;
       setError(msg);
       setProcessing(false);
-      setUploadProgress(null);
       haptic('error');
     } finally {
       payInFlight.current = false;
@@ -940,23 +891,6 @@ export function RegisterPage() {
       let regToken = registrationToken;
 
       if (!squadId || !squadCode || !regToken) {
-        const playersPayload = [
-          ...starters.map((p) => ({
-            ign: p.ign.trim(),
-            ff_uid: p.ff_uid.trim(),
-            role: 'player' as const,
-          })),
-          ...(hasSubstitute
-            ? [
-                {
-                  ign: substitute.ign.trim(),
-                  ff_uid: substitute.ff_uid.trim(),
-                  role: 'substitute' as const,
-                },
-              ]
-            : []),
-        ];
-
         const regData = await apiFetch<{
           squadId: string;
           squadCode: string;
@@ -971,7 +905,8 @@ export function RegisterPage() {
             captain_phone: captainPhone.trim(),
             captain_whatsapp: effectiveWhatsapp.trim(),
             captain_email: captainEmail.trim(),
-            players: playersPayload,
+            consent: confirmPlayerConsent,
+            players: buildPlayersPayload(),
           }),
         });
 
@@ -983,30 +918,6 @@ export function RegisterPage() {
         setRegistrationToken(regToken);
       }
 
-      if (!proofsUploaded) {
-        const formData = new FormData();
-        formData.append('squadId', squadId!);
-        if (regToken) {
-          formData.append('registrationToken', regToken);
-        }
-        for (const p of starters) {
-          if (p.proofFile) {
-            formData.append(`proof_${p.ff_uid.trim()}`, p.proofFile);
-          }
-        }
-        if (hasSubstitute && substitute.proofFile) {
-          formData.append(`proof_${substitute.ff_uid.trim()}`, substitute.proofFile);
-        }
-
-        await uploadWithProgress(
-          '/api/players/upload-proofs',
-          formData,
-          (percent) => setUploadProgress(percent)
-        );
-        setProofsUploaded(true);
-        setUploadProgress(null);
-      }
-
       haptic('success');
     } catch (err) {
       if (err instanceof ApiError && err.status === 401) {
@@ -1016,7 +927,6 @@ export function RegisterPage() {
       haptic('error');
     } finally {
       setProcessing(false);
-      setUploadProgress(null);
       payInFlight.current = false;
     }
   };
@@ -1091,244 +1001,210 @@ export function RegisterPage() {
     idx: number,
     isSub: boolean
   ) => {
-    const isRequiredProof = !isSub;
-    const v = getPlayerValidation(p, isRequiredProof);
+    const v = getPlayerValidation(p, isSub);
     const base = isSub ? 'player-sub' : `player-${idx}`;
     const playerLabel = isSub ? 'Substitute' : `Player ${idx + 1}`;
-    const ignErrorId = `${base}-ign-error`;
-    const uidErrorId = `${base}-uid-error`;
-    const proofErrorId = `${base}-proof-error`;
+    const nameErrorId = `${base}-name-error`;
+    const mobileErrorId = `${base}-mobile-error`;
+    const emailErrorId = `${base}-email-error`;
+    const hasFieldError = Boolean(v.nameError || v.mobileError || v.emailError);
+    const showGreenValid = v.isValid && !v.isEmptyOptional;
 
     return (
       <div
         key={isSub ? 'substitute' : idx}
         className={`space-y-3 rounded-xl border p-4 transition-colors ${
-          v.isValid
+          showGreenValid
             ? 'border-emerald-500/25 bg-emerald-500/[0.04]'
-            : v.ignError || v.uidError || v.proofError
+            : hasFieldError
               ? 'border-red-500/30 bg-red-500/[0.04]'
               : 'border-white/[0.07] bg-white/[0.02]'
         }`}
       >
-        {/* Header with green tick or red indicator */}
-        <div className="flex items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <span className="text-[11px] font-semibold tracking-[0.12em] text-zinc-400 uppercase">
             {isSub ? 'Substitute (optional)' : `Player ${idx + 1} *`}
           </span>
 
-          {v.isValid ? (
-            <span className="inline-flex items-center gap-1 text-[11px] font-medium text-emerald-300">
-              <CheckCircle2 className="h-3.5 w-3.5" />
-              Valid
-            </span>
-          ) : (v.ignError || v.uidError || v.proofError) ? (
-            <span className="inline-flex items-center gap-1 text-[11px] font-medium text-red-300">
-              <XCircle className="h-3.5 w-3.5" />
-              Check fields
-            </span>
-          ) : null}
+          <div className="flex items-center gap-3">
+            {!isSub && idx === 0 && (
+              <button
+                type="button"
+                onClick={handleCopyCaptainToPlayer1}
+                className="-my-1 inline-flex min-h-[36px] items-center rounded-md border border-[#FFE600]/25 bg-[#FFE600]/[0.06] px-2.5 py-1 text-[11px] font-medium text-[#FFE600] transition-colors hover:bg-[#FFE600]/15"
+              >
+                Same as captain
+              </button>
+            )}
+
+            {showGreenValid ? (
+              <span className="inline-flex items-center gap-1 text-[11px] font-medium text-emerald-300">
+                <CheckCircle2 className="h-3.5 w-3.5" />
+                Valid
+              </span>
+            ) : hasFieldError ? (
+              <span className="inline-flex items-center gap-1 text-[11px] font-medium text-red-300">
+                <XCircle className="h-3.5 w-3.5" />
+                Check fields
+              </span>
+            ) : null}
+          </div>
         </div>
 
-        {/* IGN + UID inputs */}
-        <div className="grid gap-3 sm:grid-cols-2">
+        <div className="grid gap-3 sm:grid-cols-3">
           <div>
+            <label
+              htmlFor={`${base}-name`}
+              className="mb-1.5 block text-[11px] font-semibold tracking-[0.1em] text-zinc-400 uppercase"
+            >
+              Full name {!isSub ? '*' : ''}
+            </label>
             <input
-              id={`${base}-ign`}
-              name={`${base}-ign`}
-              autoComplete="off"
-              autoCapitalize="characters"
-              spellCheck={false}
+              id={`${base}-name`}
+              name={`${base}-name`}
+              autoComplete="name"
               enterKeyHint="next"
-              aria-label={`${playerLabel} in-game name`}
-              aria-invalid={Boolean(v.ignError)}
-              aria-describedby={v.ignError ? ignErrorId : undefined}
-              value={p.ign}
-              maxLength={20}
+              aria-invalid={Boolean(v.nameError)}
+              aria-describedby={v.nameError ? nameErrorId : undefined}
+              value={p.name}
+              maxLength={60}
               onChange={(e) => {
                 const val = e.target.value;
                 if (isSub) {
                   setSubstitute((prev) => ({
                     ...prev,
-                    ign: val,
-                    touchedIgn: true,
-                    serverError: undefined,
+                    name: val,
+                    touchedName: true,
+                    serverNameError: undefined,
                   }));
                 } else {
                   updateStarter(idx, {
-                    ign: val,
-                    touchedIgn: true,
-                    serverError: undefined,
+                    name: val,
+                    touchedName: true,
+                    serverNameError: undefined,
                   });
                 }
               }}
-              placeholder="In-Game Name (1–20 chars)"
+              placeholder="Player full name"
               className="input-field"
             />
-            {v.ignError && (
-              <p id={ignErrorId} className="mt-1 text-xs font-semibold text-red-400">
-                {v.ignError}
+            {v.nameError && (
+              <p id={nameErrorId} className="mt-1 text-xs font-semibold text-red-400">
+                {v.nameError}
               </p>
             )}
           </div>
 
           <div>
+            <label
+              htmlFor={`${base}-mobile`}
+              className="mb-1.5 block text-[11px] font-semibold tracking-[0.1em] text-zinc-400 uppercase"
+            >
+              Mobile number {!isSub ? '*' : ''}
+            </label>
             <input
-              id={`${base}-uid`}
-              name={`${base}-uid`}
-              inputMode="numeric"
-              pattern="[0-9]*"
-              autoComplete="off"
+              id={`${base}-mobile`}
+              name={`${base}-mobile`}
+              type="tel"
+              inputMode="tel"
+              autoComplete="tel-national"
               enterKeyHint="next"
-              aria-label={`${playerLabel} Free Fire UID`}
-              aria-invalid={Boolean(v.uidError)}
-              aria-describedby={v.uidError ? uidErrorId : undefined}
-              maxLength={12}
-              value={p.ff_uid}
+              aria-label={`${playerLabel} mobile number`}
+              aria-invalid={Boolean(v.mobileError)}
+              aria-describedby={v.mobileError ? mobileErrorId : undefined}
+              maxLength={16}
+              value={p.mobile}
               onChange={(e) => {
                 const val = e.target.value;
                 if (isSub) {
                   setSubstitute((prev) => ({
                     ...prev,
-                    ff_uid: val,
-                    touchedUid: true,
-                    serverError: undefined,
-                    lookupNickname: undefined,
-                    lookupConfirmed: false,
+                    mobile: val,
+                    touchedMobile: true,
+                    serverMobileError: undefined,
                   }));
                 } else {
                   updateStarter(idx, {
-                    ff_uid: val,
-                    touchedUid: true,
-                    serverError: undefined,
-                    lookupNickname: undefined,
-                    lookupConfirmed: false,
+                    mobile: val,
+                    touchedMobile: true,
+                    serverMobileError: undefined,
                   });
                 }
               }}
-              placeholder="Free Fire UID (8–12 digits)"
+              onBlur={() => {
+                const norm = normalizeIndianMobile(p.mobile);
+                if (!norm || norm === p.mobile) return;
+                if (isSub) {
+                  setSubstitute((prev) => ({ ...prev, mobile: norm }));
+                } else {
+                  updateStarter(idx, { mobile: norm });
+                }
+              }}
+              placeholder="10-digit mobile (+91)"
               className="input-field font-mono placeholder:font-sans"
             />
-            {v.uidError && (
-              <p id={uidErrorId} className="mt-1 text-xs font-semibold text-red-400">
-                {v.uidError}
+            {v.mobileError && (
+              <p id={mobileErrorId} className="mt-1 text-xs font-semibold text-red-400">
+                {v.mobileError}
               </p>
             )}
           </div>
-        </div>
 
-        {/* Optional FF Lookup confirmation banner */}
-        {p.lookupNickname && !p.lookupConfirmed && (
-          <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[#FFE600]/25 bg-[#FFE600]/[0.06] px-3 py-2 text-xs text-amber-100">
-            <span>
-              Found in-game name: <strong className="text-[#FFE600]">{p.lookupNickname}</strong>.
-              Is this correct?
-            </span>
-            <div className="flex gap-2">
-              <button
-                type="button"
-                onClick={() => {
-                  if (isSub) {
-                    setSubstitute((prev) => ({
-                      ...prev,
-                      ign: p.lookupNickname!.slice(0, 20),
-                      lookupConfirmed: true,
-                    }));
-                  } else {
-                    updateStarter(idx, {
-                      ign: p.lookupNickname!.slice(0, 20),
-                      lookupConfirmed: true,
-                    });
-                  }
-                }}
-                className="rounded-md bg-[#FFE600] px-2.5 py-1 text-[11px] font-semibold text-[#08090C]"
-              >
-                Use this IGN
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  if (isSub) {
-                    setSubstitute((prev) => ({ ...prev, lookupConfirmed: true }));
-                  } else {
-                    updateStarter(idx, { lookupConfirmed: true });
-                  }
-                }}
-                className="rounded-md border border-white/15 px-2.5 py-1 text-[11px] font-medium text-white"
-              >
-                Keep my IGN
-              </button>
-            </div>
-          </div>
-        )}
-
-        {/* Profile Screenshot Upload */}
-        <div className="border-t border-white/[0.07] pt-3">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="text-xs text-zinc-400">
-              <span className="font-medium text-white">
-                In-game profile screenshot {isRequiredProof ? '*' : '(optional)'}
-              </span>
-              <span className="block text-[11px] text-muted">
-                JPG/PNG/WebP, max 3 MB (auto-compressed)
-              </span>
-            </div>
-
-            {p.proofPreviewUrl ? (
-              <div className="flex items-center gap-3">
-                <img
-                  src={p.proofPreviewUrl}
-                  alt={`Player ${isSub ? 'Sub' : idx + 1} profile screenshot`}
-                  loading="lazy"
-                  className="h-12 w-20 rounded-md border border-white/10 object-cover"
-                />
-                <div className="text-[11px] font-medium text-emerald-300">
-                  {p.proofSizeKb} KB
-                </div>
-                <button
-                  type="button"
-                  onClick={() => removeScreenshot(isSub ? 'sub' : 'starter', idx)}
-                  aria-label="Remove screenshot"
-                  className="flex h-11 w-11 items-center justify-center rounded-lg border border-red-500/25 bg-red-500/10 text-red-300 transition-colors hover:bg-red-500/20"
-                >
-                  <Trash2 className="h-3.5 w-3.5" />
-                </button>
-              </div>
-            ) : (
-              <label
-                id={`${base}-proof`}
-                tabIndex={0}
-                role="button"
-                aria-label={`${playerLabel} upload in-game profile screenshot`}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter' || e.key === ' ') {
-                    e.preventDefault();
-                    (e.currentTarget.querySelector('input[type="file"]') as HTMLInputElement | null)?.click();
-                  }
-                }}
-                className="inline-flex min-h-[44px] cursor-pointer items-center gap-2 rounded-lg border border-white/10 bg-white/[0.03] px-4 py-2 text-[11px] font-medium tracking-[0.08em] text-zinc-300 uppercase transition-colors hover:border-white/20 hover:text-white"
-              >
-                <ImagePlus className="h-4 w-4" />
-                Upload screenshot
-                <input
-                  type="file"
-                  accept="image/jpeg,image/png,image/webp"
-                  className="hidden"
-                  onChange={(e) =>
-                    handleScreenshotSelect(
-                      isSub ? 'sub' : 'starter',
-                      idx,
-                      e.target.files?.[0]
-                    )
-                  }
-                />
-              </label>
+          <div>
+            <label
+              htmlFor={`${base}-email`}
+              className="mb-1.5 block text-[11px] font-semibold tracking-[0.1em] text-zinc-400 uppercase"
+            >
+              Email {!isSub ? '*' : ''}
+            </label>
+            <input
+              id={`${base}-email`}
+              name={`${base}-email`}
+              type="email"
+              inputMode="email"
+              autoComplete="email"
+              autoCapitalize="off"
+              spellCheck={false}
+              enterKeyHint="next"
+              aria-label={`${playerLabel} email`}
+              aria-invalid={Boolean(v.emailError)}
+              aria-describedby={v.emailError ? emailErrorId : undefined}
+              value={p.email}
+              onChange={(e) => {
+                const val = e.target.value;
+                if (isSub) {
+                  setSubstitute((prev) => ({
+                    ...prev,
+                    email: val,
+                    touchedEmail: true,
+                    serverEmailError: undefined,
+                  }));
+                } else {
+                  updateStarter(idx, {
+                    email: val,
+                    touchedEmail: true,
+                    serverEmailError: undefined,
+                  });
+                }
+              }}
+              onBlur={() => {
+                const lower = p.email.trim().toLowerCase();
+                if (lower === p.email) return;
+                if (isSub) {
+                  setSubstitute((prev) => ({ ...prev, email: lower }));
+                } else {
+                  updateStarter(idx, { email: lower });
+                }
+              }}
+              placeholder="player@example.com"
+              className="input-field"
+            />
+            {v.emailError && (
+              <p id={emailErrorId} className="mt-1 text-xs font-semibold text-red-400">
+                {v.emailError}
+              </p>
             )}
           </div>
-          {v.proofError && (
-            <p id={proofErrorId} className="mt-1.5 text-xs font-semibold text-red-400">
-              {v.proofError}
-            </p>
-          )}
         </div>
       </div>
     );
@@ -1444,6 +1320,25 @@ export function RegisterPage() {
                   download your Digital Entry Pass below.
                 </p>
 
+                <div className="mt-5 grid gap-2.5 sm:grid-cols-2">
+                  {confirmedSquad.players.map((p, idx) => (
+                    <div
+                      key={`${p.name}-${idx}`}
+                      className="rounded-lg border border-white/[0.07] bg-white/[0.02] px-3.5 py-2.5"
+                    >
+                      <div className="flex items-center justify-between text-[10px] font-medium tracking-[0.1em] uppercase">
+                        <span className={p.role === 'substitute' ? 'text-[#FFE600]' : 'text-muted'}>
+                          {p.role === 'substitute' ? 'Substitute' : `Player ${idx + 1}`}
+                        </span>
+                        {p.mobile && (
+                          <span className="font-mono text-muted">{maskMobile(p.mobile)}</span>
+                        )}
+                      </div>
+                      <div className="mt-0.5 text-sm font-medium text-white">{p.name}</div>
+                    </div>
+                  ))}
+                </div>
+
                 <div className="mt-6 flex flex-col gap-3 sm:flex-row">
                   <NeonButton
                     href={EVENT_CONFIG.links.whatsappUrl}
@@ -1527,8 +1422,8 @@ export function RegisterPage() {
                   Squad registration
                 </h1>
                 <p className="mt-2 max-w-xl text-sm leading-relaxed text-zinc-400">
-                  Four steps to lock your roster. Have each player&apos;s Free Fire UID and
-                  in-game profile screenshot ready before you start.
+                  Four steps to lock your roster. Have each player&apos;s full name, 10-digit Indian
+                  mobile number, and email address ready before you start.
                 </p>
               </div>
 
@@ -1598,8 +1493,8 @@ export function RegisterPage() {
                     <div className="flex items-start gap-2 rounded-lg border border-[#1AD1FF]/20 bg-[#1AD1FF]/[0.06] px-3 py-2 text-[11px] leading-relaxed text-[#a8e9ff]">
                       <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#1AD1FF]" />
                       <span className="flex-1">
-                        Saved draft restored on this device. Phone, email and screenshots are never
-                        stored.
+                        Saved draft restored for this browser session (cleared automatically once
+                        confirmed).
                       </span>
                       <button
                         type="button"
@@ -1768,10 +1663,10 @@ export function RegisterPage() {
                 <Card className="space-y-5">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <h2 className="font-heading text-lg font-semibold text-white">
-                      Verify players &amp; proofs
+                      Player contact details
                     </h2>
                     <span className="text-[11px] text-muted">
-                      8–12 digit UIDs + 4 screenshots required
+                      4 starters required · 10-digit Indian mobile &amp; email
                     </span>
                   </div>
 
@@ -1782,7 +1677,14 @@ export function RegisterPage() {
                   <div className="border-t border-white/[0.07] pt-4">
                     <button
                       type="button"
-                      onClick={() => setHasSubstitute((prev) => !prev)}
+                      onClick={() => {
+                        if (hasSubstitute) {
+                          setHasSubstitute(false);
+                          setSubstitute(EMPTY_SUB);
+                        } else {
+                          setHasSubstitute(true);
+                        }
+                      }}
                       className="inline-flex min-h-[44px] items-center gap-2 text-[11px] font-medium tracking-[0.08em] text-zinc-300 uppercase transition-colors hover:text-white"
                     >
                       <UserPlus className="h-4 w-4" />
@@ -1838,7 +1740,7 @@ export function RegisterPage() {
               {step === 3 && (
                 <Card className="space-y-6">
                   <h2 className="font-heading text-lg font-semibold text-white">
-                    Review roster &amp; rules
+                    Review roster &amp; consent
                   </h2>
 
                   <div className="rounded-xl border border-white/[0.07] bg-white/[0.02] p-4">
@@ -1882,7 +1784,7 @@ export function RegisterPage() {
                   <div className="rounded-xl border border-white/[0.07] bg-white/[0.02] p-4">
                     <div className="flex items-center justify-between border-b border-white/[0.07] pb-2.5">
                       <span className="text-[11px] font-semibold tracking-[0.1em] text-muted uppercase">
-                        Verified players &amp; screenshots
+                        Players ({activeSubIncluded ? '4 starters + 1 substitute' : '4 starters'})
                       </span>
                       <button
                         type="button"
@@ -1895,37 +1797,35 @@ export function RegisterPage() {
                     </div>
                     <div className="mt-3 grid gap-3 sm:grid-cols-2">
                       {starters.map((p, i) => (
-                        <div key={i} className="flex items-center gap-3 text-sm text-zinc-200">
-                          {p.proofPreviewUrl && (
-                            <img
-                              src={p.proofPreviewUrl}
-                              alt={`P${i + 1}`}
-                              className="h-10 w-14 rounded-md border border-white/10 object-cover"
-                            />
-                          )}
+                        <div
+                          key={i}
+                          className="rounded-lg border border-white/[0.06] bg-white/[0.02] px-3 py-2.5 text-sm text-zinc-200"
+                        >
                           <div>
-                            <div>
-                              <span className="text-[11px] font-medium text-muted">P{i + 1}</span>{' '}
-                              <strong className="text-white">{p.ign}</strong>
-                            </div>
-                            <div className="font-mono text-xs text-muted">{p.ff_uid}</div>
+                            <span className="text-[11px] font-medium text-muted">P{i + 1}</span>{' '}
+                            <strong className="text-white">{p.name.trim()}</strong>
+                          </div>
+                          <div className="mt-1 font-mono text-xs text-zinc-300">
+                            {normalizeIndianMobile(p.mobile) ?? p.mobile.trim()}
+                          </div>
+                          <div className="truncate text-xs text-muted">
+                            {p.email.trim().toLowerCase()}
                           </div>
                         </div>
                       ))}
-                      {hasSubstitute && (
-                        <div className="flex items-center gap-3 text-sm text-zinc-200 sm:col-span-2">
-                          {substitute.proofPreviewUrl && (
-                            <img
-                              src={substitute.proofPreviewUrl}
-                              alt="Sub"
-                              className="h-10 w-14 rounded-md border border-white/10 object-cover"
-                            />
-                          )}
+                      {activeSubIncluded && (
+                        <div className="rounded-lg border border-white/[0.06] bg-white/[0.02] px-3 py-2.5 text-sm text-zinc-200 sm:col-span-2">
                           <div>
-                            <span className="text-[11px] font-medium text-muted">SUB</span>{' '}
-                            <strong className="text-white">{substitute.ign}</strong>{' '}
-                            <span className="font-mono text-xs text-muted">
-                              ({substitute.ff_uid})
+                            <span className="text-[11px] font-medium text-[#FFE600]">SUB</span>{' '}
+                            <strong className="text-white">{substitute.name.trim()}</strong>
+                          </div>
+                          <div className="mt-1 flex flex-wrap gap-x-4 text-xs">
+                            <span className="font-mono text-zinc-300">
+                              {normalizeIndianMobile(substitute.mobile) ??
+                                substitute.mobile.trim()}
+                            </span>
+                            <span className="text-muted">
+                              {substitute.email.trim().toLowerCase()}
                             </span>
                           </div>
                         </div>
@@ -1997,6 +1897,20 @@ export function RegisterPage() {
                         Free Fire India Server mobile devices.
                       </span>
                     </label>
+
+                    <label className="flex min-h-[44px] cursor-pointer items-start gap-3 text-sm text-zinc-400">
+                      <input
+                        id="player-data-consent"
+                        type="checkbox"
+                        checked={confirmPlayerConsent}
+                        onChange={(e) => setConfirmPlayerConsent(e.target.checked)}
+                        className="mt-1 h-5 w-5 shrink-0 accent-[#FF5A1F]"
+                      />
+                      <span>
+                        I have the permission of each player to share their name, mobile number and
+                        email with Velom Visuals for this tournament.
+                      </span>
+                    </label>
                   </div>
 
                   <div className="flex flex-col-reverse gap-3 pt-2 sm:flex-row">
@@ -2042,9 +1956,9 @@ export function RegisterPage() {
                       <strong className="font-medium text-white">{squadName}</strong>
                     </div>
                     <div className="mt-2 flex items-center justify-between text-sm">
-                      <span className="text-zinc-400">Roster &amp; proofs</span>
+                      <span className="text-zinc-400">Roster</span>
                       <span className="text-zinc-300">
-                        4 starters{hasSubstitute ? ' + 1 sub' : ''} · Verified
+                        4 starters{activeSubIncluded ? ' + 1 sub' : ''} · Verified
                       </span>
                     </div>
                     <div className="mt-4 flex items-baseline justify-between border-t border-white/[0.07] pt-4">
@@ -2056,28 +1970,6 @@ export function RegisterPage() {
                       </span>
                     </div>
                   </div>
-
-                  {processing && uploadProgress !== null && (
-                    <div>
-                      <div className="flex items-center justify-between text-[11px] text-zinc-400">
-                        <span>Uploading profile screenshots</span>
-                        <span className="font-mono text-zinc-300">{uploadProgress}%</span>
-                      </div>
-                      <div
-                        className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-white/10"
-                        role="progressbar"
-                        aria-label="Screenshot upload progress"
-                        aria-valuemin={0}
-                        aria-valuemax={100}
-                        aria-valuenow={uploadProgress}
-                      >
-                        <div
-                          className="h-full rounded-full bg-[#FF5A1F] transition-[width] duration-200"
-                          style={{ width: `${uploadProgress}%` }}
-                        />
-                      </div>
-                    </div>
-                  )}
 
                   {availability.useManualPayment ? (
                     manualUnderReview && manualSquadCode ? (
@@ -2125,7 +2017,7 @@ export function RegisterPage() {
                           </NeonButton>
                         </div>
                       </div>
-                    ) : manualSquadCode && proofsUploaded ? (
+                    ) : manualSquadCode ? (
                       <div className="space-y-5">
                         <div className="rounded-xl border border-[#FF5A1F]/30 bg-[#FF5A1F]/[0.07] p-5">
                           <div className="text-[11px] font-semibold tracking-[0.12em] text-zinc-400 uppercase">
@@ -2229,9 +2121,7 @@ export function RegisterPage() {
                             {processing ? (
                               <>
                                 <Loader2 className="h-4 w-4 animate-spin" />
-                                {uploadProgress !== null
-                                  ? `Uploading proofs… ${uploadProgress}%`
-                                  : 'Saving squad & generating code…'}
+                                Saving squad &amp; generating code…
                               </>
                             ) : (
                               <>
@@ -2246,8 +2136,8 @@ export function RegisterPage() {
                         <div className="flex items-start gap-2 text-xs text-zinc-400">
                           <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-[#FF5A1F]" />
                           <span>
-                            We will save your squad, upload player proofs, and give you a Squad Code
-                            to enter on the official Razorpay payment page. Support:{' '}
+                            We will save your squad and give you a Squad Code to enter on the
+                            official Razorpay payment page. Support:{' '}
                             <a
                               href={EVENT_CONFIG.contact.primaryEmailHref}
                               className="font-medium text-zinc-300 underline underline-offset-2 transition-colors hover:text-white"
@@ -2294,9 +2184,7 @@ export function RegisterPage() {
                           {processing ? (
                             <>
                               <Loader2 className="h-4 w-4 animate-spin" />
-                              {uploadProgress !== null
-                                ? `Uploading proofs… ${uploadProgress}%`
-                                : 'Preparing Razorpay checkout…'}
+                              Preparing Razorpay checkout…
                             </>
                           ) : (
                             <>

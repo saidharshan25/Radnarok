@@ -6,8 +6,8 @@ import { EVENT_CONFIG } from '../../config/event';
 import { NeonButton } from '../ui';
 
 export interface ConfirmedPlayer {
-  ign: string;
-  ff_uid: string;
+  name: string;
+  mobile?: string;
   role: 'player' | 'substitute';
 }
 
@@ -115,16 +115,15 @@ export function DigitalEntryPass({ squadCode, squadName, players }: DigitalEntry
             <div className="grid gap-2 sm:grid-cols-2">
               {players.map((p, idx) => (
                 <div
-                  key={`${p.ff_uid}-${idx}`}
+                  key={`${p.name}-${idx}`}
                   className="rounded-lg border border-white/[0.07] bg-white/[0.02] px-3 py-2"
                 >
-                  <div className="flex items-center justify-between text-[10px] font-medium tracking-[0.1em] uppercase">
+                  <div className="text-[10px] font-medium tracking-[0.1em] uppercase">
                     <span className={p.role === 'substitute' ? 'text-[#FFE600]' : 'text-muted'}>
                       {p.role === 'substitute' ? 'Sub' : `Player ${idx + 1}`}
                     </span>
-                    <span className="font-mono text-muted">{p.ff_uid}</span>
                   </div>
-                  <div className="mt-0.5 truncate text-sm font-medium text-white">{p.ign}</div>
+                  <div className="mt-0.5 truncate text-sm font-medium text-white">{p.name}</div>
                 </div>
               ))}
             </div>

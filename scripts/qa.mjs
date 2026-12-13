@@ -146,22 +146,21 @@ async function runBrowser(name, launcher) {
     check(name, 'validation error announced', /squad name/i.test(validation.alertText), validation);
     check(name, 'invalid field scrolled into view', validation.inView, validation);
 
-    // Walk to the player step with valid captain details, then inspect upload controls.
+    // Walk to the player step with valid captain details, then inspect player contact controls.
     await page.fill('#squad-name', 'QA TEST SQUAD');
     await page.fill('#captain-name', 'QA Captain');
     await page.fill('#captain-phone', '9876543210');
     await page.fill('#captain-email', 'qa@example.com');
     await page.getByRole('button', { name: /continue to players/i }).click();
     await settle(page, 700);
-    const upload = page.locator('label[role="button"] input[type="file"]').first();
-    const accept = await upload.getAttribute('accept', { timeout: 5000 }).catch(() => null);
-    check(name, 'screenshot input accepts images only', accept === 'image/jpeg,image/png,image/webp', { accept });
+    const mobileInputMode = await page.locator('#player-0-mobile').getAttribute('inputmode', { timeout: 5000 }).catch(() => null);
+    check(name, 'player mobile uses inputmode tel', mobileInputMode === 'tel', { mobileInputMode });
     const step2 = await page.evaluate(() => ({
       heading: [...document.querySelectorAll('h2')].map((h) => h.textContent?.trim()).join(' | '),
-      uploadLabels: [...document.querySelectorAll('label[role="button"]')].length,
+      nameInputs: [...document.querySelectorAll('input[id$="-name"]')].length,
       progressStep: document.querySelector('[aria-current="step"]')?.textContent?.trim() ?? '',
     }));
-    check(name, 'player step reached with upload controls', /player|roster/i.test(step2.heading) && step2.uploadLabels >= 4, step2);
+    check(name, 'player step reached with contact fields', /player/i.test(step2.heading) && step2.nameInputs >= 4, step2);
   }
 
   // 5. Sticky CTA visibility + footer overlap.
