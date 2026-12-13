@@ -26,7 +26,7 @@ export function TournamentPage() {
     <PageTransition>
       <PageMeta
         title="Tournament Format & Schedule"
-        description="Clash Squad 4v4 knockout format, match schedule, eligibility criteria, and 4+1 roster checklist for RAGNAROK – THE LAST STAND."
+        description="Normal Clash Squad (4 vs 4, 15 rounds, first to 8 wins) match format, schedule, eligibility criteria, and 4+1 roster checklist for RAGNAROK – THE LAST STAND."
         path="/tournament"
       />
       <PageHero
@@ -99,7 +99,7 @@ export function TournamentPage() {
               </Card>
             </ScrollReveal>
 
-            {/* Knockout / Bracket Placeholder */}
+            {/* Match Format Card */}
             <ScrollReveal delay={0.08}>
               <Card glow="yellow" className="h-full space-y-5">
                 <div className="flex items-center justify-between">
@@ -111,20 +111,20 @@ export function TournamentPage() {
                   {tournament.formatDetails.title}
                 </h2>
 
-                <p className="text-sm leading-relaxed text-amber-200/80">
+                <p className="text-sm leading-relaxed text-zinc-300">
                   {tournament.formatDetails.overview}
                 </p>
 
-                <div className="space-y-2.5 border-t border-white/[0.07] pt-4">
-                  {tournament.formatDetails.stages.map((st) => (
+                <div className="grid gap-2.5 border-t border-white/[0.07] pt-4 sm:grid-cols-2">
+                  {tournament.formatDetails.specs.map((sp) => (
                     <div
-                      key={st.stage}
+                      key={sp.label}
                       className="rounded-lg border border-white/[0.07] bg-white/[0.02] px-3.5 py-2.5"
                     >
                       <div className="text-[11px] font-semibold tracking-[0.12em] text-zinc-400">
-                        {st.stage}
+                        {sp.label}
                       </div>
-                      <div className="mt-0.5 text-xs font-medium text-zinc-200">{st.spec}</div>
+                      <div className="mt-0.5 text-xs font-medium text-zinc-100">{sp.value}</div>
                     </div>
                   ))}
                 </div>

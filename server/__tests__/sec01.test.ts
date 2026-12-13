@@ -271,3 +271,53 @@ test('SEC-09: production CORS allows tournament.velomvisuals.com and Firebase Ho
     }
   }
 });
+
+test('Tournament config & pages reflect the 12 official rules and Normal Clash Squad match format without BO1/BO3/BO5 placeholders', () => {
+  const root = process.cwd();
+  const eventSource = fs.readFileSync(path.join(root, 'src', 'config', 'event.ts'), 'utf8');
+  const rulesPageSource = fs.readFileSync(path.join(root, 'src', 'pages', 'RulesPage.tsx'), 'utf8');
+  const tournamentPageSource = fs.readFileSync(
+    path.join(root, 'src', 'pages', 'TournamentPage.tsx'),
+    'utf8'
+  );
+
+  for (const needle of [
+    "mode: 'Normal Clash Squad'",
+    "teamSize: '4 vs 4'",
+    'totalRounds: 15',
+    'winningTarget: 8',
+    '1. Only registered players allowed.',
+  ]) {
+    if (needle.startsWith('1. ')) continue;
+    assert.equal(eventSource.includes(needle), true, `Expected ${needle} in src/config/event.ts`);
+  }
+
+  const expectedRules = [
+    'Only registered players allowed.',
+    'No hacks, cheats or scripts.',
+    'No bug abuse.',
+    'No team switching.',
+    'No intentional disconnect.',
+    'No abusive language.',
+    'No outside assistance.',
+    'Players must join on time.',
+    'Only team captains can communicate with organizers regarding disputes.',
+    'Screenshot proof must be provided for complaints.',
+    'Any cheating will result in disqualification.',
+    "Organizer's decision is final.",
+  ];
+  let cursor = 0;
+  for (const rule of expectedRules) {
+    const idx = eventSource.indexOf(rule, cursor);
+    assert.ok(idx > -1, `Expected rule in order: ${rule}`);
+    cursor = idx + rule.length;
+  }
+
+  for (const stale of ['BO1', 'BO3', 'BO5', 'TO BE ANNOUNCED']) {
+    assert.equal(eventSource.includes(stale), false, `Found stale ${stale} in event.ts`);
+  }
+
+  assert.equal(rulesPageSource.includes('EVENT_CONFIG.tournament'), true);
+  assert.equal(rulesPageSource.includes('EVENT_CONFIG.rules.map'), true);
+  assert.equal(tournamentPageSource.includes('tournament.formatDetails.specs'), true);
+});

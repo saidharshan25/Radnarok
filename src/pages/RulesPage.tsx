@@ -1,5 +1,4 @@
-import { useState } from 'react';
-import { ChevronDown, Clock, FileWarning, Mail, Phone, ScrollText, Zap } from 'lucide-react';
+import { Clock, Crosshair, Mail, Phone, ScrollText, ShieldCheck, Zap } from 'lucide-react';
 import { PageHero } from '../components/layout/PageHero';
 import { PageTransition } from '../components/layout/PageTransition';
 import { PageMeta } from '../components/seo/PageMeta';
@@ -13,22 +12,13 @@ import {
 import { EVENT_CONFIG } from '../config/event';
 
 export function RulesPage() {
-  const [openIds, setOpenIds] = useState<string[]>([EVENT_CONFIG.rules[0].id]);
-
-  const toggleSection = (id: string) => {
-    setOpenIds((prev) =>
-      prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]
-    );
-  };
-
-  const expandAll = () => setOpenIds(EVENT_CONFIG.rules.map((r) => r.id));
-  const collapseAll = () => setOpenIds([]);
+  const { matchFormat } = EVENT_CONFIG.tournament;
 
   return (
     <PageTransition>
       <PageMeta
-        title="Official Rules & Refund Policy"
-        description="Fair play, anti-cheat, custom room conduct, dispute resolution, refund policy, and payment terms for RAGNAROK – THE LAST STAND."
+        title="Official Rules & Match Format"
+        description="Official tournament rules and Normal Clash Squad 4 vs 4 match format (15 rounds, first to 8 wins) for RAGNAROK – THE LAST STAND."
         path="/rules"
       />
 
@@ -38,8 +28,10 @@ export function RulesPage() {
         overlayOpacity={0.84}
         badges={
           <>
-            <Badge variant="yellow">Official codex</Badge>
-            <Badge variant="neutral">Draft · to be confirmed</Badge>
+            <Badge variant="yellow">Official rules</Badge>
+            <Badge variant="neutral">
+              {matchFormat.mode} · {matchFormat.teamSize}
+            </Badge>
           </>
         }
         title="Rules &"
@@ -48,7 +40,7 @@ export function RulesPage() {
           <>
             Every squad competing in{' '}
             <span className="font-medium text-zinc-200">{EVENT_CONFIG.tournament.fullTitle}</span>{' '}
-            must follow the fair-play, custom room and payment standards below.
+            must follow the match format and fair-play rules below.
           </>
         }
         meta={
@@ -59,109 +51,96 @@ export function RulesPage() {
         }
       />
 
-      {/* Accordion Rulebook */}
+      {/* Match Format & Important Rules */}
       <section className="relative z-20 py-16 sm:py-24">
         <div className="mx-auto max-w-5xl px-4 sm:px-6 lg:px-8">
+          {/* Match Format Block */}
           <ScrollReveal>
-            <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
-              <SectionHeading
-                eyebrow="Eight sections"
-                title="Tournament"
-                highlight="rulebook"
-                subtitle="Review each section carefully. Draft clauses are finalised before kickoff."
-                icon={<ScrollText className="h-3.5 w-3.5" />}
-              />
-
-              <div className="flex shrink-0 gap-2">
-                <button
-                  type="button"
-                  onClick={expandAll}
-                  className="inline-flex min-h-[44px] items-center rounded-lg border border-white/10 bg-white/[0.03] px-3 py-2 text-[11px] font-medium tracking-[0.08em] text-zinc-300 uppercase transition-colors hover:border-white/20 hover:text-white"
-                >
-                  Expand all
-                </button>
-                <button
-                  type="button"
-                  onClick={collapseAll}
-                  className="inline-flex min-h-[44px] items-center rounded-lg border border-white/10 bg-white/[0.03] px-3 py-2 text-[11px] font-medium tracking-[0.08em] text-zinc-400 uppercase transition-colors hover:border-white/20 hover:text-white"
-                >
-                  Collapse all
-                </button>
+            <Card glow="yellow" className="mb-12 p-5 sm:p-7">
+              <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/[0.07] pb-4">
+                <div className="flex items-center gap-2.5">
+                  <Crosshair className="h-4 w-4 text-[#FFE600]" />
+                  <h2 className="font-heading text-xl font-semibold tracking-tight text-white sm:text-2xl">
+                    Match format
+                  </h2>
+                </div>
+                <Badge variant="yellow">Official format</Badge>
               </div>
-            </div>
+
+              <div className="mt-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                <div className="rounded-lg border border-white/[0.07] bg-white/[0.02] px-4 py-3">
+                  <div className="text-[11px] font-semibold tracking-[0.12em] text-zinc-400 uppercase">
+                    Mode
+                  </div>
+                  <div className="mt-1 text-sm font-semibold text-white">{matchFormat.mode}</div>
+                </div>
+                <div className="rounded-lg border border-white/[0.07] bg-white/[0.02] px-4 py-3">
+                  <div className="text-[11px] font-semibold tracking-[0.12em] text-zinc-400 uppercase">
+                    Team
+                  </div>
+                  <div className="mt-1 text-sm font-semibold text-white">
+                    {matchFormat.teamSize}
+                  </div>
+                </div>
+                <div className="rounded-lg border border-white/[0.07] bg-white/[0.02] px-4 py-3">
+                  <div className="text-[11px] font-semibold tracking-[0.12em] text-zinc-400 uppercase">
+                    Total rounds
+                  </div>
+                  <div className="mt-1 text-sm font-semibold text-white">
+                    {matchFormat.totalRounds}
+                  </div>
+                </div>
+                <div className="rounded-lg border border-white/[0.07] bg-white/[0.02] px-4 py-3">
+                  <div className="text-[11px] font-semibold tracking-[0.12em] text-zinc-400 uppercase">
+                    Winning target
+                  </div>
+                  <div className="mt-1 text-sm font-semibold text-[#FFE600]">
+                    {matchFormat.winningTarget} rounds
+                  </div>
+                  <div className="mt-0.5 text-xs text-zinc-400">
+                    First team to win {matchFormat.winningTarget} rounds wins the match.
+                  </div>
+                </div>
+              </div>
+            </Card>
           </ScrollReveal>
 
-          <div className="mt-8 flex items-start gap-3 rounded-xl border border-[#FFE600]/20 bg-[#FFE600]/[0.06] p-4 text-xs leading-relaxed text-amber-100/90 sm:text-sm">
-            <FileWarning className="mt-0.5 h-4 w-4 shrink-0 text-[#FFE600]" />
-            <span>
-              All rules below are currently marked <strong>Draft – to be confirmed</strong>. Final
-              Clash Squad presets, age limits and payout SLAs are confirmed before registration
-              locks on{' '}
-              <strong>{EVENT_CONFIG.tournament.registrationCloseDisplay}</strong>.
-            </span>
-          </div>
+          <ScrollReveal>
+            <SectionHeading
+              eyebrow="12 rules"
+              title="Important"
+              highlight="rules"
+              subtitle="Read every rule carefully before registering or joining a custom room."
+              icon={<ScrollText className="h-3.5 w-3.5" />}
+            />
+          </ScrollReveal>
 
-          <div className="mt-8 space-y-3">
-            {EVENT_CONFIG.rules.map((category, idx) => {
-              const isOpen = openIds.includes(category.id);
-              return (
-                <ScrollReveal key={category.id} delay={idx * 0.04}>
-                  <div
-                    className={`overflow-hidden rounded-xl border bg-[#0F1116] transition-colors ${
-                      isOpen ? 'border-white/20' : 'border-white/[0.07] hover:border-white/15'
-                    }`}
-                  >
-                    <button
-                      type="button"
-                      aria-expanded={isOpen}
-                      aria-controls={`rule-panel-${category.id}`}
-                      onClick={() => toggleSection(category.id)}
-                      className="flex w-full items-center justify-between gap-4 px-5 py-4 text-left sm:px-6 sm:py-5"
-                    >
-                      <div className="flex items-center gap-3.5">
-                        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-white/10 bg-white/[0.03] font-heading text-sm font-semibold text-[#FF5A1F]">
-                          {category.rune}
-                        </span>
-                        <div>
-                          <div className="flex flex-wrap items-center gap-2.5">
-                            <span className="font-heading text-base font-semibold text-white sm:text-lg">
-                              {category.title}
-                            </span>
-                            <Badge variant="neutral">{category.draftStatus}</Badge>
-                          </div>
-                          <p className="mt-0.5 text-xs text-muted">{category.summary}</p>
-                        </div>
-                      </div>
+          <ScrollReveal delay={0.05}>
+            <Card className="mt-8 p-5 sm:p-8">
+              <ol className="divide-y divide-white/[0.07]">
+                {EVENT_CONFIG.rules.map((rule, idx) => (
+                  <li key={idx} className="flex items-start gap-4 py-3.5 first:pt-0 last:pb-0">
+                    <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-white/10 bg-white/[0.03] font-mono text-xs font-semibold text-[#FF5A1F]">
+                      {idx + 1}.
+                    </span>
+                    <span className="pt-0.5 text-sm leading-relaxed text-zinc-200 sm:text-base">
+                      {rule}
+                    </span>
+                  </li>
+                ))}
+              </ol>
 
-                      <ChevronDown
-                        className={`h-4 w-4 shrink-0 text-muted transition-transform duration-200 ${
-                          isOpen ? 'rotate-180' : ''
-                        }`}
-                      />
-                    </button>
-
-                    {isOpen && (
-                      <div
-                        id={`rule-panel-${category.id}`}
-                        role="region"
-                        aria-label={category.title}
-                        className="border-t border-white/[0.07] px-5 pb-6 pt-4 sm:px-6"
-                      >
-                        <ul className="space-y-3 text-sm leading-relaxed text-zinc-300">
-                          {category.items.map((rule, rIdx) => (
-                            <li key={rIdx} className="flex items-start gap-2.5">
-                              <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-[#FF5A1F]" />
-                              <span>{rule}</span>
-                            </li>
-                          ))}
-                        </ul>
-                      </div>
-                    )}
-                  </div>
-                </ScrollReveal>
-              );
-            })}
-          </div>
+              <div className="mt-6 flex flex-col justify-between gap-3 border-t border-white/[0.08] pt-5 sm:flex-row sm:items-center">
+                <div className="flex items-center gap-2.5 text-sm text-zinc-300">
+                  <ShieldCheck className="h-4 w-4 shrink-0 text-[#FFE600]" />
+                  <span>{EVENT_CONFIG.rulesMeta.closingNote}</span>
+                </div>
+                <span className="font-heading text-sm font-semibold tracking-wide text-[#FFE600]">
+                  {EVENT_CONFIG.rulesMeta.signOff}
+                </span>
+              </div>
+            </Card>
+          </ScrollReveal>
 
           <ScrollReveal delay={0.1}>
             <Card className="mt-10 flex flex-col items-start justify-between gap-4 sm:flex-row sm:items-center">

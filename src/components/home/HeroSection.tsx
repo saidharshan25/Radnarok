@@ -5,7 +5,7 @@ import { Badge, Countdown, NeonButton, ParallaxBackground } from '../ui';
 const FACTS = [
   { label: 'Prize pool', value: EVENT_CONFIG.tournament.prizePoolDisplay, accent: true },
   { label: 'Entry fee', value: `${EVENT_CONFIG.tournament.entryFeeDisplay} / squad` },
-  { label: 'Format', value: 'Clash Squad 4v4' },
+  { label: 'Format', value: EVENT_CONFIG.tournament.matchFormat.mode, accent: false },
   { label: 'Squad slots', value: `${EVENT_CONFIG.tournament.squadCapacity} squads` },
 ];
 
@@ -54,7 +54,7 @@ export function HeroSection() {
               </span>
               <span className="inline-flex items-center gap-2">
                 <Users className="h-4 w-4 shrink-0 text-[#FF5A1F]" />
-                Clash Squad 4v4 · 4 + 1 sub
+                {EVENT_CONFIG.tournament.matchFormat.mode} ({EVENT_CONFIG.tournament.matchFormat.teamSize}) · 4 + 1 sub
               </span>
               <span className="inline-flex items-center gap-2">
                 <Flame className="h-4 w-4 shrink-0 text-muted" />

@@ -29,15 +29,6 @@ export interface PrizeTier {
   accent: 'yellow' | 'orange' | 'frost';
 }
 
-export interface RuleCategory {
-  id: string;
-  title: string;
-  rune: string;
-  draftStatus: string;
-  summary: string;
-  items: string[];
-}
-
 export interface ScheduleItem {
   phase: string;
   dateLabel: string;
@@ -64,7 +55,7 @@ export const EVENT_CONFIG = {
     subtitle: 'THE LAST STAND',
     fullTitle: 'RAGNAROK – THE LAST STAND',
     game: 'Free Fire',
-    mode: 'Clash Squad (4v4)',
+    mode: 'Normal Clash Squad (4 vs 4)',
     tagline: 'ICE & EMBER COLLIDE. ONLY ONE SQUAD SURVIVES THE FINAL STAND.',
     region: 'India Server (IST)',
 
@@ -89,35 +80,37 @@ export const EVENT_CONFIG = {
       substitutesMax: 1,
     },
 
+    matchFormat: {
+      mode: 'Normal Clash Squad',
+      teamSize: '4 vs 4',
+      totalRounds: 15,
+      winningTarget: 8,
+      winningTargetDetail: '8 rounds (first team to win 8 rounds wins the match)',
+    },
+
     // Tournament page details
     gameModeDetails: {
-      title: 'CLASH SQUAD 4V4',
+      title: 'NORMAL CLASH SQUAD',
       overview:
-        'Fast-paced, round-based 4v4 tactical combat inside Free Fire Custom Rooms. Squads battle across tight economy rounds where utility timing, cover discipline, and close-quarters aim decide who survives.',
+        '4 vs 4 Normal Clash Squad combat inside Free Fire Custom Rooms across 15 total rounds. First team to win 8 rounds wins the match.',
       highlights: [
-        '4v4 Custom Room Clash Squad preset',
-        'High-tempo economy rounds with zero third-party interference',
+        'Mode: Normal Clash Squad',
+        'Team: 4 vs 4 · Total rounds: 15 · Winning target: 8 rounds',
         '[PLACEHOLDER: Map rotation — Bermuda / Purgatory / Kalahari / Nexterra TBA]',
       ],
     },
 
     formatDetails: {
-      title: 'KNOCKOUT & BRACKET FORMAT',
-      badge: 'TO BE ANNOUNCED',
-      overview:
-        '[PLACEHOLDER: Single-elimination knockout bracket leading into Semifinals and Grand Finals. Exact Best-of-1 (BO1) / Best-of-3 (BO3) / Best-of-5 (BO5) round lengths will be locked after final squad count is confirmed.]',
-      stages: [
+      title: 'MATCH FORMAT',
+      badge: 'OFFICIAL FORMAT',
+      overview: 'First team to win 8 rounds wins the match.',
+      specs: [
+        { label: 'MODE', value: 'Normal Clash Squad' },
+        { label: 'TEAM', value: '4 vs 4' },
+        { label: 'TOTAL ROUNDS', value: '15' },
         {
-          stage: 'QUALIFIERS / ROUND OF 32 & 16',
-          spec: '[PLACEHOLDER: Best of 1 (BO1) Knockout]',
-        },
-        {
-          stage: 'QUARTERFINALS & SEMIFINALS',
-          spec: '[PLACEHOLDER: Best of 3 (BO3) Series]',
-        },
-        {
-          stage: 'GRAND FINALS — THE LAST STAND',
-          spec: '[PLACEHOLDER: Best of 3 / Best of 5 (BO5) Live Broadcast]',
+          label: 'WINNING TARGET',
+          value: '8 rounds (first team to win 8 rounds wins the match)',
         },
       ],
     },
@@ -250,109 +243,29 @@ export const EVENT_CONFIG = {
     },
   ],
 
-  rulesLastUpdated: '11 December 2026 (DRAFT)',
+  rulesLastUpdated: '13 December 2026',
   legalLastUpdated: '13 December 2026 (DRAFT)',
   maintenanceMode: import.meta.env.VITE_MAINTENANCE_MODE === 'true',
 
   rules: [
-    {
-      id: 'fair-play',
-      title: 'FAIR PLAY',
-      rune: 'ᚠ',
-      draftStatus: 'DRAFT – TO BE CONFIRMED',
-      summary: 'Sportsmanship, integrity, and clean competitive standards across every lobby.',
-      items: [
-        'DRAFT – TO BE CONFIRMED: Every player must compete honestly using their own registered Free Fire India server account.',
-        'DRAFT – TO BE CONFIRMED: Toxic voice/text chat, hate speech, harassment, or unsportsmanlike delay tactics will result in round penalties or removal.',
-        'DRAFT – TO BE CONFIRMED: Players may be asked by Velom Visuals referees to provide full-match screen recordings (POV) immediately after a match.',
-      ],
-    },
-    {
-      id: 'prohibited-actions',
-      title: 'PROHIBITED ACTIONS (HACKS, EMULATORS, TEAMING)',
-      rune: 'ᚦ',
-      draftStatus: 'DRAFT – TO BE CONFIRMED',
-      summary: 'Strict ban on cheats, unauthorized hardware, collusion, and fake player details.',
-      items: [
-        'DRAFT – TO BE CONFIRMED: Hacks, aimbots, wallhacks, panel/config file edits, GFX tools, or macro scripts are strictly prohibited.',
-        'DRAFT – TO BE CONFIRMED: PC emulators, iPad/tablet advantages (if mobile-only is enforced), and external physical triggers are not permitted.',
-        'DRAFT – TO BE CONFIRMED: Cross-squad teaming, intentional feeding, stream sniping, or exploiting map/character bugs will incur an immediate ban.',
-        'DRAFT – TO BE CONFIRMED: Submitting false or unreachable phone numbers, impersonating another player, or registering players without their permission is prohibited.',
-      ],
-    },
-    {
-      id: 'disqualification',
-      title: 'DISQUALIFICATION',
-      rune: 'ᚱ',
-      draftStatus: 'DRAFT – TO BE CONFIRMED',
-      summary: 'Violations leading to immediate bracket forfeiture.',
-      items: [
-        'DRAFT – TO BE CONFIRMED: All registered players must be real people reachable on the mobile numbers and emails given; providing false, fake, or duplicate player details, account sharing, or ringing for another squad leads to instant disqualification.',
-        'DRAFT – TO BE CONFIRMED: Failing to enter the custom room within 10 minutes of Room ID/Password release results in a walkover loss.',
-        'DRAFT – TO BE CONFIRMED: Refusing an admin POV/device verification check or contact check triggers permanent tournament removal.',
-      ],
-    },
-    {
-      id: 'match-room-conduct',
-      title: 'MATCH ROOM CONDUCT',
-      rune: 'ᚲ',
-      draftStatus: 'DRAFT – TO BE CONFIRMED',
-      summary: 'Check-in, slot discipline, and custom room protocols.',
-      items: [
-        'DRAFT – TO BE CONFIRMED: Room ID and Password will be shared exclusively in the verified WhatsApp / Discord captain lobby.',
-        'DRAFT – TO BE CONFIRMED: Do not share Room IDs or Passwords with outsiders; unauthorized spectators will be kicked and penalized.',
-        'DRAFT – TO BE CONFIRMED: Squads must occupy their assigned room side/slots promptly and wait for the referee’s start signal.',
-      ],
-    },
-    {
-      id: 'disputes',
-      title: 'DISPUTES',
-      rune: 'ᚷ',
-      draftStatus: 'DRAFT – TO BE CONFIRMED',
-      summary: 'Evidence-backed reporting and final referee rulings.',
-      items: [
-        'DRAFT – TO BE CONFIRMED: Any match dispute must be raised by the squad captain within 15 minutes of match completion with clear video/screenshot proof.',
-        'DRAFT – TO BE CONFIRMED: Disputes submitted without timestamped video evidence or after the next round begins may not be reviewed.',
-        'DRAFT – TO BE CONFIRMED: All rulings issued by the Velom Visuals tournament committee are final and binding.',
-      ],
-    },
-    {
-      id: 'eligibility-age',
-      title: 'ELIGIBILITY & AGE',
-      rune: 'ᛟ',
-      draftStatus: 'DRAFT – TO BE CONFIRMED',
-      summary: 'Age guidelines, server residency, reachable contacts, and roster lock rules.',
-      items: [
-        'DRAFT – TO BE CONFIRMED: Players must be real individuals reachable on the Indian mobile numbers and emails provided, competing on the Free Fire India server and meeting the confirmed minimum level threshold.',
-        'DRAFT – TO BE CONFIRMED: Minimum age requirement (e.g., 16+ or parental/guardian consent for minors) to be finalized prior to tournament kickoff.',
-        'DRAFT – TO BE CONFIRMED: Once registration closes on 18 December 2026 (23:59 IST), squad rosters are locked and cannot be swapped.',
-      ],
-    },
-    {
-      id: 'refund-policy',
-      title: 'REFUND POLICY',
-      rune: 'ᚹ',
-      draftStatus: 'DRAFT – TO BE CONFIRMED',
-      summary: 'Non-refundable entry terms and cancellation exceptions.',
-      items: [
-        'DRAFT – TO BE CONFIRMED: The ₹149 squad entry fee is strictly non-refundable once payment is verified and a tournament slot is allocated.',
-        'DRAFT – TO BE CONFIRMED: Disqualified squads, no-shows, or incomplete rosters are not eligible for entry fee refunds.',
-        'DRAFT – TO BE CONFIRMED: Full refunds will only be issued if RAGNAROK – THE LAST STAND is cancelled entirely by Velom Visuals.',
-      ],
-    },
-    {
-      id: 'payment-terms',
-      title: 'PAYMENT TERMS',
-      rune: 'ᚺ',
-      draftStatus: 'DRAFT – TO BE CONFIRMED',
-      summary: 'Entry fee processing and prize payout timelines.',
-      items: [
-        'DRAFT – TO BE CONFIRMED: Entry fee (₹149 per squad) must be paid directly to Velom Visuals via UPI QR and your 12-digit UTR submitted before 18 December 2026, 23:59 IST.',
-        'DRAFT – TO BE CONFIRMED: A tournament slot is considered confirmed only after manual organizer verification of your 12-digit UTR against our bank statement succeeds.',
-        'DRAFT – TO BE CONFIRMED: Prize payouts (1st ₹5,000, 2nd ₹2,000, 3rd ₹1,000) will be disbursed to the winning captain’s verified UPI/Bank account within X business days after final anti-cheat clearance.',
-      ],
-    },
-  ] satisfies RuleCategory[],
+    'Only registered players allowed.',
+    'No hacks, cheats or scripts.',
+    'No bug abuse.',
+    'No team switching.',
+    'No intentional disconnect.',
+    'No abusive language.',
+    'No outside assistance.',
+    'Players must join on time.',
+    'Only team captains can communicate with organizers regarding disputes.',
+    'Screenshot proof must be provided for complaints.',
+    'Any cheating will result in disqualification.',
+    "Organizer's decision is final.",
+  ] as readonly string[],
+
+  rulesMeta: {
+    closingNote: 'Follow all rules. Play fair and respect every team.',
+    signOff: 'All the best teams!',
+  },
 
   aboutTeaser: {
     eyebrow: 'THE CREATORS',
