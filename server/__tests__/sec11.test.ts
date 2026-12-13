@@ -62,7 +62,7 @@ test('SEC-11: validateStreamUrl accepts HTTPS YouTube URLs and rejects HTTP/java
 
 test('SEC-11: admin endpoints enforce UUID params, enums, and HTTPS YouTube stream URLs', async () => {
   const mock = createSec11MockSupabase();
-  const app = createApp({ supabaseClient: mock as unknown as SupabaseClient, razorpayClient: null });
+  const app = createApp({ supabaseClient: mock as unknown as SupabaseClient });
   const server = app.listen(0);
   const addr = server.address();
   assert.ok(addr && typeof addr === 'object');
@@ -77,7 +77,8 @@ test('SEC-11: admin endpoints enforce UUID params, enums, and HTTPS YouTube stre
       ['PATCH', '/api/admin/players/bad-id'],
       ['DELETE', '/api/admin/matches/bad-id'],
       ['DELETE', '/api/admin/announcements/bad-id'],
-      ['POST', '/api/admin/manual-payments/bad-id/confirm'],
+      ['POST', '/api/admin/payments/bad-id/confirm'],
+      ['POST', '/api/admin/payments/bad-id/reject'],
       ['POST', '/api/admin/orphan-payments/bad-id/resolve'],
     ] as const) {
       const r = await fetch(`${base}${url}`, {

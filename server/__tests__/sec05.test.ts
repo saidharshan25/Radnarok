@@ -1,6 +1,5 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import crypto from 'node:crypto';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { createApp, maskMobile, normalizeIndianMobile } from '../app.js';
 import { issueRegistrationToken } from '../lib/registrationToken.js';
@@ -160,7 +159,7 @@ test('SEC-05: normalizeIndianMobile & maskMobile enforce 10-digit Indian rules a
 
 test('SEC-05: removed upload-proofs route returns 404 JSON', async () => {
   const mock = createPlayerValidationMockSupabase();
-  const app = createApp({ supabaseClient: mock as unknown as SupabaseClient, razorpayClient: null });
+  const app = createApp({ supabaseClient: mock as unknown as SupabaseClient });
   const server = app.listen(0);
   const addr = server.address();
   assert.ok(addr && typeof addr === 'object');
@@ -180,8 +179,7 @@ test('SEC-05: removed upload-proofs route returns 404 JSON', async () => {
   }
 });
 
-test('SEC-05: verify-players & register enforce mobile rules, active-squad duplicates, resume, substitute, and consent', async () => {
-  process.env.RAZORPAY_KEY_SECRET = 'secret_test_123456';
+test('SEC-05: verify-players & register enforce mobile rules, active-squad duplicates, resume, substitute, and consent; public endpoints hide PII/UTR', async () => {
   const future = new Date(Date.now() + 30 * 60 * 1000).toISOString();
   const past = new Date(Date.now() - 2 * 60 * 60 * 1000).toISOString();
 
@@ -196,22 +194,22 @@ test('SEC-05: verify-players & register enforce mobile rules, active-squad dupli
         status: 'confirmed',
         expires_at: future,
         manual_payment_claimed_at: null,
-        manual_payment_status: 'none',
+        manual_payment_status: 'confirmed',
       },
       {
         id: 'sq-inflight',
-        squad_code: 'TMP-INFL1',
+        squad_code: 'RGN-INFL1',
         squad_name: 'Inflight Payment Squad',
         captain_phone: '9000000002',
         captain_email: 'inflight@example.com',
         status: 'pending_payment',
         expires_at: past,
-        manual_payment_claimed_at: null,
-        manual_payment_status: 'none',
+        manual_payment_claimed_at: past,
+        manual_payment_status: 'under_review',
       },
       {
         id: 'sq-cancelled',
-        squad_code: 'TMP-CANC1',
+        squad_code: 'RGN-CANC1',
         squad_name: 'Cancelled Squad',
         captain_phone: '9000000003',
         captain_email: 'canc@example.com',
@@ -222,7 +220,7 @@ test('SEC-05: verify-players & register enforce mobile rules, active-squad dupli
       },
       {
         id: 'sq-resume',
-        squad_code: 'TMP-RESM1',
+        squad_code: 'RGN-RESM1',
         squad_name: 'Resumable Squad',
         captain_phone: '9888888888',
         captain_email: 'resume@example.com',
@@ -243,11 +241,19 @@ test('SEC-05: verify-players & register enforce mobile rules, active-squad dupli
       { id: 'p-res-4', squad_id: 'sq-resume', player_name: 'Res Four', player_phone: '9888888804', player_email: 'r4@example.com', role: 'player' },
     ],
     payments: [
-      { id: 'pay-infl-1', squad_id: 'sq-inflight', razorpay_order_id: 'ord_infl', razorpay_payment_id: null, amount: 14900, status: 'created' },
+      {
+        id: 'pay-infl-1',
+        squad_id: 'sq-inflight',
+        payment_method: 'upi_qr',
+        utr: '412345678901',
+        payer_note: 'secret-payer-upi@okaxis',
+        amount: 14900,
+        status: 'submitted',
+      },
     ],
   });
 
-  const app = createApp({ supabaseClient: mock as unknown as SupabaseClient, razorpayClient: null });
+  const app = createApp({ supabaseClient: mock as unknown as SupabaseClient });
   const server = app.listen(0);
   const addr = server.address();
   assert.ok(addr && typeof addr === 'object');
@@ -411,48 +417,51 @@ test('SEC-05: verify-players & register enforce mobile rules, active-squad dupli
     const resumeRegJson = (await resumeRegRes.json()) as { squadId: string };
     assert.equal(resumeRegJson.squadId, 'sq-resume');
 
-    // 7. Public endpoints & lookup/verify never expose raw player phones or emails
-    const statusPubRes = await fetch(`${base}/api/status/RGN-CONF1`);
+    // 7. Public endpoints & lookup never expose raw player phones, emails, UTRs, or payer notes
+    const statusConfRes = await fetch(`${base}/api/status/RGN-CONF1`);
+    assert.equal(statusConfRes.status, 200);
+    const statusConfText = await statusConfRes.text();
+    assert.equal(statusConfText.includes('9876543210'), false);
+    assert.equal(statusConfText.includes('c1@example.com'), false);
+
+    const statusPubRes = await fetch(`${base}/api/status/RGN-INFL1`);
     assert.equal(statusPubRes.status, 200);
     const statusPubText = await statusPubRes.text();
-    assert.equal(statusPubText.includes('9876543210'), false);
-    assert.equal(statusPubText.includes('c1@example.com'), false);
+    assert.equal(statusPubText.includes('9777777777'), false);
+    assert.equal(statusPubText.includes('412345678901'), false);
+    assert.equal(statusPubText.includes('secret-payer-upi@okaxis'), false);
 
     const availRes = await fetch(`${base}/api/registration/availability`);
     assert.equal(availRes.status, 200);
     const availText = await availRes.text();
     assert.equal(availText.includes('9876543210'), false);
     assert.equal(availText.includes('c1@example.com'), false);
+    assert.equal(availText.includes('412345678901'), false);
+    assert.equal(availText.includes('useManualPayment'), false);
 
-    const lookupRes = await fetch(`${base}/api/status/lookup`, {
+    const lookupConfRes = await fetch(`${base}/api/status/lookup`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ squadCode: 'RGN-CONF1', phone: '9000000001' }),
     });
-    assert.equal(lookupRes.status, 200);
-    const lookupText = await lookupRes.text();
-    assert.equal(lookupText.includes('9876543210'), false);
-    assert.equal(lookupText.includes('c1@example.com'), false);
-    assert.equal(lookupText.includes('98XXXXXX10'), true);
+    assert.equal(lookupConfRes.status, 200);
+    const lookupConfText = await lookupConfRes.text();
+    assert.equal(lookupConfText.includes('9876543210'), false);
+    assert.equal(lookupConfText.includes('c1@example.com'), false);
+    assert.equal(lookupConfText.includes('98XXXXXX10'), true);
+    assert.equal(lookupConfText.includes('412345678901'), false);
 
-    const sig = crypto
-      .createHmac('sha256', process.env.RAZORPAY_KEY_SECRET!)
-      .update('ord_infl|pay_infl_verify_1')
-      .digest('hex');
-    const verifyRes = await fetch(`${base}/api/payment/verify`, {
+    const lookupPendingRes = await fetch(`${base}/api/status/lookup`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        razorpay_order_id: 'ord_infl',
-        razorpay_payment_id: 'pay_infl_verify_1',
-        razorpay_signature: sig,
-      }),
+      body: JSON.stringify({ squadCode: 'RGN-INFL1', phone: '9000000002' }),
     });
-    assert.equal(verifyRes.status, 200);
-    const verifyText = await verifyRes.text();
-    assert.equal(verifyText.includes('9777777777'), false);
-    assert.equal(verifyText.includes('i1@example.com'), false);
-    assert.equal(verifyText.includes('97XXXXXX77'), true);
+    assert.equal(lookupPendingRes.status, 200);
+    const lookupPendingText = await lookupPendingRes.text();
+    assert.equal(lookupPendingText.includes('412345678901'), false);
+    assert.equal(lookupPendingText.includes('secret-payer-upi@okaxis'), false);
+    assert.equal(lookupPendingText.includes('9777777777'), false);
+    assert.equal(lookupPendingText.includes('97XXXXXX77'), true);
   } finally {
     server.close();
   }

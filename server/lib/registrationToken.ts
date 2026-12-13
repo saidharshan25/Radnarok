@@ -10,9 +10,7 @@ function getSigningKey(): Buffer | null {
     return crypto.createHash('sha256').update(dedicated).digest();
   }
 
-  const serverSecret =
-    process.env.SUPABASE_SERVICE_ROLE_KEY?.trim() ||
-    process.env.RAZORPAY_KEY_SECRET?.trim();
+  const serverSecret = process.env.SUPABASE_SERVICE_ROLE_KEY?.trim();
   if (serverSecret) {
     return crypto
       .createHmac('sha256', 'ragnarok-registration-token-v1')

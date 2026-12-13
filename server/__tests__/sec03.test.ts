@@ -1,6 +1,5 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import crypto from 'node:crypto';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { createApp } from '../app.js';
 
@@ -13,7 +12,7 @@ function createConcurrentMockSupabase(opts: {
   payments: TableRow[];
 }) {
   const tables: Record<string, TableRow[]> = {
-    settings: [{ id: 1, registration_open: true, max_squads: opts.maxSquads, use_manual_payment: false }],
+    settings: [{ id: 1, registration_open: true, max_squads: opts.maxSquads }],
     squads: opts.squads.map((s) => ({ ...s })),
     players: opts.players.map((p) => ({ ...p })),
     payments: opts.payments.map((p) => ({ ...p })),
@@ -141,6 +140,20 @@ function createConcurrentMockSupabase(opts: {
 
   return {
     tables,
+    auth: {
+      async getUser() {
+        return {
+          data: {
+            user: {
+              id: 'admin-user-1',
+              email: 'admin@velomvisuals.com',
+              app_metadata: { role: 'admin' },
+            },
+          },
+          error: null,
+        };
+      },
+    },
     from(table: string) {
       return new QueryBuilder(table);
     },
@@ -150,107 +163,79 @@ function createConcurrentMockSupabase(opts: {
   };
 }
 
-function signCheckout(orderId: string, paymentId: string) {
-  return crypto
-    .createHmac('sha256', process.env.RAZORPAY_KEY_SECRET!)
-    .update(`${orderId}|${paymentId}`)
-    .digest('hex');
-}
-
-function signWebhook(body: string) {
-  return crypto
-    .createHmac('sha256', process.env.RAZORPAY_WEBHOOK_SECRET!)
-    .update(body)
-    .digest('hex');
-}
-
-test('SEC-03.1 & 03.3: two concurrent confirmations with 1 slot left confirm only 1, record "paid, no slot", then recover when admin raises max_squads', async () => {
-  process.env.RAZORPAY_KEY_ID = 'rzp_test_local';
-  process.env.RAZORPAY_KEY_SECRET = 'secret_test_123456';
-  process.env.RAZORPAY_WEBHOOK_SECRET = 'webhook_secret_123456';
-
+test('SEC-03.1 & 03.3: two concurrent admin payment confirmations with 1 slot left confirm only 1, record "paid, no slot", then recover when admin raises max_squads', async () => {
   const now = new Date().toISOString();
+  const payAId = '11111111-1111-4111-8111-00000000000a';
+  const payBId = '11111111-1111-4111-8111-00000000000b';
   const mock = createConcurrentMockSupabase({
     maxSquads: 2,
     squads: [
       { id: 'sq-existing', squad_code: 'RGN-EXIST', squad_name: 'Existing Squad', captain_email: 'e@test.local', captain_phone: '9000000001', is_test: true, status: 'confirmed' },
-      { id: 'sq-race-a', squad_code: 'TMP-RACEA', squad_name: 'Race Alpha', captain_email: 'a@test.local', captain_phone: '9000000002', is_test: true, status: 'pending_payment' },
-      { id: 'sq-race-b', squad_code: 'TMP-RACEB', squad_name: 'Race Beta', captain_email: 'b@test.local', captain_phone: '9000000003', is_test: true, status: 'pending_payment' },
+      { id: 'sq-race-a', squad_code: 'RGN-RACEA', squad_name: 'Race Alpha', captain_email: 'a@test.local', captain_phone: '9000000002', is_test: true, status: 'pending_payment', manual_payment_status: 'under_review' },
+      { id: 'sq-race-b', squad_code: 'RGN-RACEB', squad_name: 'Race Beta', captain_email: 'b@test.local', captain_phone: '9000000003', is_test: true, status: 'pending_payment', manual_payment_status: 'under_review' },
     ],
     players: [
       { id: 'pl-a1', squad_id: 'sq-race-a', player_name: 'Alpha One', player_phone: '9111111101', player_email: 'a1@test.local', role: 'player' },
       { id: 'pl-b1', squad_id: 'sq-race-b', player_name: 'Beta One', player_phone: '9222222201', player_email: 'b1@test.local', role: 'player' },
     ],
     payments: [
-      { id: 'pay-a', squad_id: 'sq-race-a', razorpay_order_id: 'ord_race_a', razorpay_payment_id: null, amount: 14900, status: 'created', verified_at: null, created_at: now },
-      { id: 'pay-b', squad_id: 'sq-race-b', razorpay_order_id: 'ord_race_b', razorpay_payment_id: null, amount: 14900, status: 'created', verified_at: null, created_at: now },
+      { id: payAId, squad_id: 'sq-race-a', razorpay_order_id: null, razorpay_payment_id: null, utr: '412345678901', payment_method: 'upi_qr', amount: 14900, status: 'submitted', submitted_at: now, verified_at: null, created_at: now },
+      { id: payBId, squad_id: 'sq-race-b', razorpay_order_id: null, razorpay_payment_id: null, utr: '412345678902', payment_method: 'upi_qr', amount: 14900, status: 'submitted', submitted_at: now, verified_at: null, created_at: now },
     ],
   });
 
-  const app = createApp({ supabaseClient: mock as unknown as SupabaseClient, razorpayClient: null });
+  const app = createApp({ supabaseClient: mock as unknown as SupabaseClient });
   const server = app.listen(0);
   const addr = server.address();
   assert.ok(addr && typeof addr === 'object');
   const base = `http://127.0.0.1:${addr.port}`;
+  const adminHeaders = { 'Content-Type': 'application/json', Authorization: 'Bearer admin-jwt' };
 
   try {
     const [resA, resB] = await Promise.all([
-      fetch(`${base}/api/payment/verify`, {
+      fetch(`${base}/api/admin/payments/${payAId}/confirm`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          razorpay_order_id: 'ord_race_a',
-          razorpay_payment_id: 'pay_race_a',
-          razorpay_signature: signCheckout('ord_race_a', 'pay_race_a'),
-        }),
+        headers: adminHeaders,
+        body: JSON.stringify({ amount_received: 149 }),
       }),
-      fetch(`${base}/api/payment/verify`, {
+      fetch(`${base}/api/admin/payments/${payBId}/confirm`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          razorpay_order_id: 'ord_race_b',
-          razorpay_payment_id: 'pay_race_b',
-          razorpay_signature: signCheckout('ord_race_b', 'pay_race_b'),
-        }),
+        headers: adminHeaders,
+        body: JSON.stringify({ amount_received: 149 }),
       }),
     ]);
 
-    const bodyA = (await resA.json()) as { verified?: boolean; capacityFull?: boolean; error?: string; message?: string; squad?: { id: string } };
-    const bodyB = (await resB.json()) as { verified?: boolean; capacityFull?: boolean; error?: string; message?: string; squad?: { id: string } };
+    const bodyA = (await resA.json()) as { ok?: boolean; capacityFull?: boolean; orphanRecorded?: boolean; error?: string };
+    const bodyB = (await resB.json()) as { ok?: boolean; capacityFull?: boolean; orphanRecorded?: boolean; error?: string };
 
     const statuses = [resA.status, resB.status].sort();
     assert.deepEqual(statuses, [200, 409]);
 
     const loserBody = resA.status === 409 ? bodyA : bodyB;
     assert.equal(loserBody.capacityFull, true);
-    assert.equal(loserBody.error, 'Slots filled while you were paying, we will refund you.');
-    assert.equal(loserBody.message, 'Slots filled while you were paying, we will refund you.');
+    assert.equal(loserBody.orphanRecorded, true);
 
     const confirmedNow = mock.tables.squads.filter((s) => s.status === 'confirmed');
     assert.equal(confirmedNow.length, 2, 'Confirmed squads must never exceed max_squads=2');
 
     assert.equal(mock.tables.orphan_payments.length, 1);
     assert.equal(mock.tables.orphan_payments[0].reason, 'paid, no slot (capacity full)');
+    assert.equal(mock.tables.orphan_payments[0].source, 'upi_qr');
     assert.equal(mock.tables.orphan_payments[0].resolved, false);
 
-    // Now admin raises capacity max_squads from 2 -> 3 afterwards
+    // Admin raises max_squads 2 -> 3 and re-confirms the Needs refund payment
     mock.tables.settings[0].max_squads = 3;
-    const loserOrderId = resA.status === 409 ? 'ord_race_a' : 'ord_race_b';
-    const loserPayId = resA.status === 409 ? 'pay_race_a' : 'pay_race_b';
+    const loserPayId = resA.status === 409 ? payAId : payBId;
 
-    const retryRes = await fetch(`${base}/api/payment/verify`, {
+    const retryRes = await fetch(`${base}/api/admin/payments/${loserPayId}/confirm`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        razorpay_order_id: loserOrderId,
-        razorpay_payment_id: loserPayId,
-        razorpay_signature: signCheckout(loserOrderId, loserPayId),
-      }),
+      headers: adminHeaders,
+      body: JSON.stringify({ amount_received: 149 }),
     });
     assert.equal(retryRes.status, 200);
-    const retryJson = (await retryRes.json()) as { verified: boolean; squad: { status: string } };
-    assert.equal(retryJson.verified, true);
-    assert.equal(retryJson.squad.status, 'confirmed');
+    const retryJson = (await retryRes.json()) as { ok: boolean; confirmed: { status: string } };
+    assert.equal(retryJson.ok, true);
+    assert.equal(retryJson.confirmed.status, 'confirmed');
     assert.equal(mock.tables.squads.filter((s) => s.status === 'confirmed').length, 3);
     assert.equal(mock.tables.orphan_payments[0].resolved, true);
   } finally {
@@ -258,76 +243,45 @@ test('SEC-03.1 & 03.3: two concurrent confirmations with 1 slot left confirm onl
   }
 });
 
-test('SEC-03.2: simultaneous webhook and verify for the same last-slot payment stay idempotent and never report no slot', async () => {
-  process.env.RAZORPAY_KEY_ID = 'rzp_test_local';
-  process.env.RAZORPAY_KEY_SECRET = 'secret_test_123456';
-  process.env.RAZORPAY_WEBHOOK_SECRET = 'webhook_secret_123456';
-
+test('SEC-03.2: concurrent confirm calls on the same last-slot payment remain idempotent and never report no_slot', async () => {
   const now = new Date().toISOString();
+  const paySameId = '11111111-1111-4111-8111-00000000000c';
   const mock = createConcurrentMockSupabase({
     maxSquads: 1,
     squads: [
-      { id: 'sq-same', squad_code: 'TMP-SAME1', squad_name: 'Same Payment Squad', captain_email: 's@test.local', captain_phone: '9000000010', is_test: true, status: 'pending_payment' },
+      { id: 'sq-same', squad_code: 'RGN-SAME1', squad_name: 'Same Payment Squad', captain_email: 's@test.local', captain_phone: '9000000010', is_test: true, status: 'pending_payment', manual_payment_status: 'under_review' },
     ],
     players: [
       { id: 'pl-s1', squad_id: 'sq-same', player_name: 'Same One', player_phone: '9333333301', player_email: 's1@test.local', role: 'player' },
     ],
     payments: [
-      { id: 'pay-same', squad_id: 'sq-same', razorpay_order_id: 'ord_same_1', razorpay_payment_id: null, amount: 14900, status: 'created', verified_at: null, created_at: now },
+      { id: paySameId, squad_id: 'sq-same', razorpay_order_id: null, razorpay_payment_id: null, utr: '412345678903', payment_method: 'upi_qr', amount: 14900, status: 'submitted', submitted_at: now, verified_at: null, created_at: now },
     ],
   });
 
-  const app = createApp({ supabaseClient: mock as unknown as SupabaseClient, razorpayClient: null });
+  const app = createApp({ supabaseClient: mock as unknown as SupabaseClient });
   const server = app.listen(0);
   const addr = server.address();
   assert.ok(addr && typeof addr === 'object');
   const base = `http://127.0.0.1:${addr.port}`;
+  const adminHeaders = { 'Content-Type': 'application/json', Authorization: 'Bearer admin-jwt' };
 
   try {
-    const hookBody = JSON.stringify({
-      event: 'payment.captured',
-      payload: {
-        payment: {
-          entity: {
-            id: 'pay_same_1',
-            order_id: 'ord_same_1',
-            amount: 14900,
-          },
-        },
-      },
-    });
-
-    const [hookRes, verifyRes] = await Promise.all([
-      fetch(`${base}/api/payment/webhook`, {
+    const [res1, res2] = await Promise.all([
+      fetch(`${base}/api/admin/payments/${paySameId}/confirm`, {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'x-razorpay-signature': signWebhook(hookBody),
-        },
-        body: hookBody,
+        headers: adminHeaders,
+        body: JSON.stringify({ amount_received: 149 }),
       }),
-      fetch(`${base}/api/payment/verify`, {
+      fetch(`${base}/api/admin/payments/${paySameId}/confirm`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          razorpay_order_id: 'ord_same_1',
-          razorpay_payment_id: 'pay_same_1',
-          razorpay_signature: signCheckout('ord_same_1', 'pay_same_1'),
-        }),
+        headers: adminHeaders,
+        body: JSON.stringify({ amount_received: 149 }),
       }),
     ]);
 
-    assert.equal(hookRes.status, 200);
-    const hookJson = (await hookRes.json()) as { received: boolean; orphanRecorded?: boolean };
-    assert.equal(hookJson.received, true);
-    assert.equal(hookJson.orphanRecorded, undefined);
-
-    assert.equal(verifyRes.status, 200);
-    const verifyJson = (await verifyRes.json()) as { verified: boolean; squad: { status: string; squadCode: string } };
-    assert.equal(verifyJson.verified, true);
-    assert.equal(verifyJson.squad.status, 'confirmed');
-    assert.ok(verifyJson.squad.squadCode.startsWith('RGN-'));
-
+    assert.equal(res1.status, 200);
+    assert.equal(res2.status, 200);
     assert.equal(mock.tables.squads.filter((s) => s.status === 'confirmed').length, 1);
     assert.equal(mock.tables.orphan_payments.length, 0);
   } finally {

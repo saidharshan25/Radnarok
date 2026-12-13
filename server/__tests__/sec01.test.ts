@@ -32,7 +32,7 @@ test('SEC-01 & SEC-09: vercel.json configures security headers, CSP, RENDER_URL 
 
   const csp = headerMap.get('Content-Security-Policy')!;
   assert.ok(csp.includes("frame-ancestors 'none'"));
-  assert.ok(csp.includes('https://checkout.razorpay.com'));
+  assert.equal(csp.includes('razorpay.com'), false, 'Razorpay must be removed from CSP');
   assert.ok(csp.includes('https://*.supabase.co'));
   assert.ok(csp.includes('wss://*.supabase.co'));
   assert.ok(csp.includes('https://fonts.googleapis.com'));

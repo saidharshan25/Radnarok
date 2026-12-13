@@ -6,16 +6,14 @@ import cors from 'cors';
 import express, { type NextFunction, type Request, type Response } from 'express';
 import { rateLimit } from 'express-rate-limit';
 import helmet from 'helmet';
-import Razorpay from 'razorpay';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { issueRegistrationToken, verifyRegistrationToken } from './lib/registrationToken.js';
 import { getSupabaseServiceClient } from './lib/supabase.js';
 
 const ENTRY_FEE_PAISE = 14900; // ₹149 server-enforced
-const ORDER_GRACE_MS = 24 * 60 * 60 * 1000; // 24-hour grace hold for unfinished Razorpay orders
-const PROTECTED_PAYMENT_STATUSES = ['created', 'authorized', 'captured', 'paid'] as const;
+const ENTRY_FEE_RUPEES = 149;
+const PROTECTED_PAYMENT_STATUSES = ['submitted', 'paid', 'captured', 'authorized', 'created'] as const;
 const NO_SLOT_ORPHAN_REASON = 'paid, no slot (capacity full)';
-const NO_SLOT_PLAYER_MESSAGE = 'Slots filled while you were paying, we will refund you.';
 const REGISTRATION_DEADLINE_ISO = '2026-12-18T23:59:00+05:30';
 const CODE_ALPHABET = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ';
 const PRODUCTION_DOMAIN = 'https://ragnarok.velomvisuals.com';
@@ -140,18 +138,9 @@ function isDeadlinePassed(): boolean {
   return Date.now() > new Date(REGISTRATION_DEADLINE_ISO).getTime();
 }
 
-function timingSafeHexEqual(a: string, b: string): boolean {
-  const bufA = Buffer.from(a, 'utf8');
-  const bufB = Buffer.from(b, 'utf8');
-  if (bufA.length !== bufB.length) return false;
-  return crypto.timingSafeEqual(bufA, bufB);
-}
-
-function getRazorpayClient(): Razorpay | null {
-  const keyId = process.env.RAZORPAY_KEY_ID;
-  const keySecret = process.env.RAZORPAY_KEY_SECRET;
-  if (!keyId || !keySecret) return null;
-  return new Razorpay({ key_id: keyId, key_secret: keySecret });
+export function normalizeUtr(raw: unknown): string | null {
+  const cleaned = String(raw ?? '').replace(/\s+/g, '').trim();
+  return /^\d{12}$/.test(cleaned) ? cleaned : null;
 }
 
 interface ValidatedPlayer {
@@ -531,7 +520,7 @@ interface OrphanPaymentInput {
   orderId?: string | null;
   paymentId: string;
   amount?: number | null;
-  source: 'checkout' | 'webhook' | 'payment_page';
+  source: 'checkout' | 'webhook' | 'payment_page' | 'upi_qr';
   reason: string;
   squadCode?: string | null;
   squadId?: string | null;
@@ -715,7 +704,7 @@ async function withConfirmationLock<T>(fn: () => Promise<T>): Promise<T> {
 }
 
 interface ConfirmMetadata {
-  source?: 'checkout' | 'webhook' | 'payment_page';
+  source?: 'checkout' | 'webhook' | 'payment_page' | 'upi_qr';
   payerEmail?: string | null;
   payerPhone?: string | null;
   rawNotes?: unknown;
@@ -784,7 +773,7 @@ async function confirmSquadAndPayment(
   const { data: rpcRows, error: rpcErr } = await supabase.rpc('confirm_squad_with_capacity', {
     p_squad_id: paymentRow.squad_id,
     p_order_id: orderId || null,
-    p_payment_id: paymentId,
+    p_payment_id: meta?.source === 'upi_qr' ? null : paymentId,
     p_payment_row_id: paymentRowId ?? null,
     p_candidate_codes: candidateCodes,
   });
@@ -856,11 +845,18 @@ async function confirmSquadAndPayment(
 
       const { error: payUpdateErr } = await supabase
         .from('payments')
-        .update({
-          razorpay_payment_id: paymentId,
-          status: 'paid',
-          verified_at: nowIso,
-        })
+        .update(
+          meta?.source === 'upi_qr'
+            ? {
+                status: 'paid',
+                verified_at: nowIso,
+              }
+            : {
+                razorpay_payment_id: paymentId,
+                status: 'paid',
+                verified_at: nowIso,
+              }
+        )
         .eq('id', paymentRow.id);
 
       if (payUpdateErr) {
@@ -1066,7 +1062,6 @@ export function checkVercelPlaceholder(rootDir = process.cwd()): {
 
 export interface CreateAppDeps {
   supabaseClient?: SupabaseClient | null;
-  razorpayClient?: Razorpay | null;
 }
 
 export function createApp(deps?: CreateAppDeps) {
@@ -1079,8 +1074,6 @@ export function createApp(deps?: CreateAppDeps) {
   }
   const resolveSupabase = (): SupabaseClient | null =>
     deps?.supabaseClient !== undefined ? deps.supabaseClient : getSupabaseServiceClient();
-  const resolveRazorpay = (): Razorpay | null =>
-    deps?.razorpayClient !== undefined ? deps.razorpayClient : getRazorpayClient();
   app.set('trust proxy', 1);
   app.use(helmet());
 
@@ -1186,301 +1179,6 @@ export function createApp(deps?: CreateAppDeps) {
     message: { error: 'Too many login attempts. Please wait a few minutes and try again.' },
   });
 
-  // Razorpay Webhook MUST be mounted BEFORE express.json() to read raw body
-  app.post(
-    '/api/payment/webhook',
-    express.raw({ type: 'application/json' }),
-    async (req: Request, res: Response) => {
-      try {
-        const webhookSecret = process.env.RAZORPAY_WEBHOOK_SECRET;
-        if (!webhookSecret) {
-          res.status(503).json({ error: 'Razorpay webhook secret not configured.' });
-          return;
-        }
-
-        const signature = req.headers['x-razorpay-signature'];
-        if (typeof signature !== 'string') {
-          res.status(400).json({ error: 'Missing x-razorpay-signature header.' });
-          return;
-        }
-
-        const rawBody = Buffer.isBuffer(req.body)
-          ? req.body
-          : Buffer.from(JSON.stringify(req.body));
-
-        const expectedSig = crypto
-          .createHmac('sha256', webhookSecret)
-          .update(rawBody)
-          .digest('hex');
-
-        if (!timingSafeHexEqual(expectedSig, signature)) {
-          res.status(401).json({ error: 'Invalid webhook signature.' });
-          return;
-        }
-
-        const rawJson = rawBody.toString('utf8');
-        const payload = JSON.parse(rawJson) as {
-          event?: string;
-          payload?: {
-            payment?: {
-              entity?: {
-                id?: string;
-                order_id?: string;
-                amount?: number;
-                email?: string;
-                contact?: string;
-                description?: string;
-                notes?: unknown;
-              };
-            };
-          };
-        };
-
-        console.log('[RAZORPAY WEBHOOK EVENT]', {
-          event: payload.event ?? null,
-          paymentId: payload.payload?.payment?.entity?.id ?? null,
-          orderId: payload.payload?.payment?.entity?.order_id ?? null,
-          amount: payload.payload?.payment?.entity?.amount ?? null,
-        });
-
-        if (payload.event === 'payment.captured' || payload.event === 'order.paid') {
-          const paymentEntity = payload.payload?.payment?.entity;
-          const paymentId = paymentEntity?.id;
-          const orderId = paymentEntity?.order_id;
-          const supabase = resolveSupabase();
-
-          if (supabase && paymentId) {
-            let matchedNormalOrder = false;
-            let orphanRecorded = false;
-
-            if (orderId) {
-              const { data: existingOrderPay } = await supabase
-                .from('payments')
-                .select('id, squad_id')
-                .eq('razorpay_order_id', orderId)
-                .maybeSingle();
-
-              if (existingOrderPay) {
-                const { data: existingSquadRow } = await supabase
-                  .from('squads')
-                  .select('id')
-                  .eq('id', existingOrderPay.squad_id)
-                  .maybeSingle();
-
-                if (existingSquadRow) {
-                  matchedNormalOrder = true;
-                  const confirmRes = await confirmSquadAndPayment(
-                    supabase,
-                    orderId,
-                    paymentId,
-                    undefined,
-                    {
-                      source: 'webhook',
-                      payerEmail: paymentEntity?.email ?? null,
-                      payerPhone: paymentEntity?.contact ?? null,
-                      rawNotes: paymentEntity?.notes,
-                    }
-                  );
-                  if (confirmRes.outcome === 'no_slot') {
-                    orphanRecorded = true;
-                  }
-                } else {
-                  matchedNormalOrder = true;
-                  orphanRecorded = true;
-                  await recordOrphanPayment(supabase, {
-                    orderId,
-                    paymentId,
-                    amount: paymentEntity?.amount ?? ENTRY_FEE_PAISE,
-                    source: 'webhook',
-                    reason: 'squad_missing',
-                    squadId: existingOrderPay.squad_id,
-                    payerEmail: paymentEntity?.email ?? null,
-                    payerPhone: paymentEntity?.contact ?? null,
-                    rawNotes: paymentEntity?.notes,
-                  });
-                }
-              }
-            }
-
-            // Payment Page fallback webhook: match by unique squad code in notes/custom fields
-            if (!matchedNormalOrder && payload.event === 'payment.captured') {
-              if (paymentEntity?.amount !== ENTRY_FEE_PAISE) {
-                console.warn('[RAZORPAY PAYMENT PAGE WEBHOOK] Skipped: unexpected amount', {
-                  paymentId,
-                  amount: paymentEntity?.amount,
-                });
-              } else {
-                const candidateStrings: string[] = [];
-                const collectStrings = (val: unknown) => {
-                  if (typeof val === 'string') {
-                    candidateStrings.push(val);
-                  } else if (Array.isArray(val)) {
-                    for (const item of val) collectStrings(item);
-                  } else if (val && typeof val === 'object') {
-                    for (const v of Object.values(val as Record<string, unknown>)) {
-                      collectStrings(v);
-                    }
-                  }
-                };
-                collectStrings(paymentEntity?.notes);
-                if (typeof paymentEntity?.description === 'string') {
-                  candidateStrings.push(paymentEntity.description);
-                }
-
-                const codeSet = new Set<string>();
-                const codeRegex = /\b(RGN-[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{5})\b/gi;
-                for (const str of candidateStrings) {
-                  for (const match of str.matchAll(codeRegex)) {
-                    codeSet.add(match[1].toUpperCase());
-                  }
-                }
-
-                if (codeSet.size !== 1) {
-                  if (orderId) {
-                    orphanRecorded = true;
-                    await recordOrphanPayment(supabase, {
-                      orderId,
-                      paymentId,
-                      amount: paymentEntity?.amount ?? ENTRY_FEE_PAISE,
-                      source: 'webhook',
-                      reason: 'order_missing',
-                      payerEmail: paymentEntity?.email ?? null,
-                      payerPhone: paymentEntity?.contact ?? null,
-                      rawNotes: paymentEntity?.notes,
-                    });
-                  } else {
-                    console.warn(
-                      '[RAZORPAY PAYMENT PAGE WEBHOOK] Unclear squad code match — left for manual review',
-                      { paymentId, matchedCodes: Array.from(codeSet) }
-                    );
-                  }
-                } else {
-                  const [matchedCode] = Array.from(codeSet);
-                  const { data: dupPay } = await supabase
-                    .from('payments')
-                    .select('id, squad_id')
-                    .eq('razorpay_payment_id', paymentId)
-                    .maybeSingle();
-
-                  const { data: squad } = await supabase
-                    .from('squads')
-                    .select('id, status')
-                    .eq('squad_code', matchedCode)
-                    .maybeSingle();
-
-                  if (dupPay && squad && squad.status === 'pending_payment') {
-                    const retryConfirm = await confirmSquadAndPayment(
-                      supabase,
-                      '',
-                      paymentId,
-                      dupPay.id as string,
-                      {
-                        source: 'payment_page',
-                        payerEmail: paymentEntity?.email ?? null,
-                        payerPhone: paymentEntity?.contact ?? null,
-                        rawNotes: paymentEntity?.notes,
-                      }
-                    );
-                    if (retryConfirm.outcome === 'confirmed') {
-                      await supabase
-                        .from('squads')
-                        .update({ manual_payment_status: 'confirmed' })
-                        .eq('id', squad.id);
-                    } else {
-                      orphanRecorded = true;
-                    }
-                  } else if (!dupPay) {
-                    if (squad && squad.status === 'pending_payment') {
-                      const { data: insertedPay, error: insertPayErr } = await supabase
-                        .from('payments')
-                        .insert({
-                          squad_id: squad.id,
-                          razorpay_order_id: orderId || null,
-                          razorpay_payment_id: paymentId,
-                          amount: ENTRY_FEE_PAISE,
-                          status: 'paid',
-                          verified_at: new Date().toISOString(),
-                        })
-                        .select('id')
-                        .single();
-
-                      if (insertPayErr || !insertedPay) {
-                        logSupabaseError('webhook insert payment-page payment', insertPayErr);
-                      } else {
-                        const ppConfirm = await confirmSquadAndPayment(
-                          supabase,
-                          '',
-                          paymentId,
-                          insertedPay.id,
-                          {
-                            source: 'payment_page',
-                            payerEmail: paymentEntity?.email ?? null,
-                            payerPhone: paymentEntity?.contact ?? null,
-                            rawNotes: paymentEntity?.notes,
-                          }
-                        );
-                        if (ppConfirm.outcome === 'confirmed') {
-                          await supabase
-                            .from('squads')
-                            .update({ manual_payment_status: 'confirmed' })
-                            .eq('id', squad.id);
-                        } else {
-                          orphanRecorded = true;
-                        }
-                      }
-                    } else if (!squad) {
-                      orphanRecorded = true;
-                      await recordOrphanPayment(supabase, {
-                        orderId: orderId ?? null,
-                        paymentId,
-                        amount: paymentEntity?.amount ?? ENTRY_FEE_PAISE,
-                        source: 'payment_page',
-                        reason: 'squad_missing',
-                        squadCode: matchedCode,
-                        payerEmail: paymentEntity?.email ?? null,
-                        payerPhone: paymentEntity?.contact ?? null,
-                        rawNotes: paymentEntity?.notes,
-                      });
-                    } else if (squad.status !== 'confirmed') {
-                      orphanRecorded = true;
-                      await recordOrphanPayment(supabase, {
-                        orderId: orderId ?? null,
-                        paymentId,
-                        amount: paymentEntity?.amount ?? ENTRY_FEE_PAISE,
-                        source: 'payment_page',
-                        reason: `squad_${squad.status}`,
-                        squadCode: matchedCode,
-                        squadId: squad.id,
-                        payerEmail: paymentEntity?.email ?? null,
-                        payerPhone: paymentEntity?.contact ?? null,
-                        rawNotes: paymentEntity?.notes,
-                      });
-                    } else {
-                      console.warn(
-                        '[RAZORPAY PAYMENT PAGE WEBHOOK] Squad already confirmed',
-                        { paymentId, matchedCode, status: squad.status }
-                      );
-                    }
-                  }
-                }
-              }
-            }
-
-            if (orphanRecorded) {
-              res.json({ received: true, orphanRecorded: true });
-              return;
-            }
-          }
-        }
-
-        res.json({ received: true });
-      } catch (err) {
-        console.error('POST /api/payment/webhook failed:', err);
-        res.status(500).json({ error: 'Webhook processing failed.' });
-      }
-    }
-  );
-
   app.use(express.json({ limit: '512kb' }));
 
   // Intentionally excluded from all rate limiters so uptime monitors & keep-alive pings never get 429
@@ -1559,32 +1257,19 @@ export function createApp(deps?: CreateAppDeps) {
         return;
       }
 
-      let settings: {
-        registration_open?: boolean;
-        max_squads?: number;
-        use_manual_payment?: boolean;
-      } | null = null;
-
       const settingsRes = await supabase
         .from('settings')
-        .select('registration_open, max_squads, use_manual_payment')
+        .select('registration_open, max_squads')
         .eq('id', 1)
         .maybeSingle();
 
-      if (settingsRes.error && settingsRes.error.code === '42703') {
-        const legacyRes = await supabase
-          .from('settings')
-          .select('registration_open, max_squads')
-          .eq('id', 1)
-          .maybeSingle();
-        settings = legacyRes.data;
-      } else {
-        settings = settingsRes.data;
-      }
+      const settings = settingsRes.data as {
+        registration_open?: boolean;
+        max_squads?: number;
+      } | null;
 
       const maxSquads = settings?.max_squads ?? 32;
       const registrationOpen = settings?.registration_open ?? true;
-      const useManualPayment = Boolean(settings?.use_manual_payment);
 
       const { count } = await supabase
         .from('squads')
@@ -1605,7 +1290,6 @@ export function createApp(deps?: CreateAppDeps) {
         confirmedCount,
         maxSquads,
         remainingSlots,
-        useManualPayment,
         deadline: REGISTRATION_DEADLINE_ISO,
       });
     } catch (err) {
@@ -1637,22 +1321,11 @@ export function createApp(deps?: CreateAppDeps) {
       }
 
       const input = validation.data;
-
-      let useManualPayment = false;
-      const modeRes = await supabase
-        .from('settings')
-        .select('use_manual_payment')
-        .eq('id', 1)
-        .maybeSingle();
-      if (!modeRes.error && modeRes.data) {
-        useManualPayment = Boolean(modeRes.data.use_manual_payment);
-      }
-
-      const manualExpiryIso = new Date(Date.now() + 48 * 60 * 60 * 1000).toISOString();
+      const holdExpiryIso = new Date(Date.now() + 48 * 60 * 60 * 1000).toISOString();
 
       // Primary path: single atomic Postgres transaction via register_squad RPC
       for (let attempt = 0; attempt < 3; attempt++) {
-        const initialCode = generateCode(useManualPayment ? 'RGN' : 'TMP');
+        const initialCode = generateCode('RGN');
         const baseParams = {
           p_squad_code: initialCode,
           p_squad_name: input.squad_name,
@@ -1663,17 +1336,13 @@ export function createApp(deps?: CreateAppDeps) {
           p_players: input.players,
         };
 
-        let { data: rpcRows, error: rpcErr } = await supabase.rpc(
-          'register_squad',
-          useManualPayment ? { ...baseParams, p_expiry_minutes: 2880 } : baseParams
-        );
+        let { data: rpcRows, error: rpcErr } = await supabase.rpc('register_squad', {
+          ...baseParams,
+          p_expiry_minutes: 2880,
+        });
 
-        // Compatibility fallback if 8-parameter register_squad hasn't been applied yet
-        if (
-          useManualPayment &&
-          rpcErr &&
-          (rpcErr.code === 'PGRST202' || rpcErr.code === '42883')
-        ) {
+        // Compatibility fallback if 7-parameter register_squad hasn't been upgraded yet
+        if (rpcErr && (rpcErr.code === 'PGRST202' || rpcErr.code === '42883')) {
           const legacyRpc = await supabase.rpc('register_squad', baseParams);
           rpcRows = legacyRpc.data;
           rpcErr = legacyRpc.error;
@@ -1681,7 +1350,7 @@ export function createApp(deps?: CreateAppDeps) {
             const row = rpcRows[0] as { squad_id: string };
             await supabase
               .from('squads')
-              .update({ expires_at: manualExpiryIso })
+              .update({ expires_at: holdExpiryIso })
               .eq('id', row.squad_id);
           }
         }
@@ -1699,14 +1368,14 @@ export function createApp(deps?: CreateAppDeps) {
             squadId: row.squad_id,
             squadCode: row.squad_code,
             status: row.status,
-            paymentMode: useManualPayment ? 'manual' : 'checkout',
+            paymentMode: 'upi_qr',
             registrationToken,
           });
           return;
         }
 
         if (rpcErr) {
-          // If squad_code collided on TMP-XXXXX, retry
+          // If squad_code collided on RGN-XXXXX, retry
           if (
             rpcErr.code === '23505' &&
             `${rpcErr.message} ${rpcErr.details ?? ''}`.toLowerCase().includes('squad_code')
@@ -1765,9 +1434,7 @@ export function createApp(deps?: CreateAppDeps) {
       }
 
       const mobiles = input.players.map((p) => p.mobile);
-      const nextExpiryIso = useManualPayment
-        ? manualExpiryIso
-        : new Date(Date.now() + 30 * 60 * 1000).toISOString();
+      const nextExpiryIso = holdExpiryIso;
 
       // Resume check in fallback mode: same captain_phone + case-insensitive squad_name
       const { data: resumableCandidates, error: resumeErr } = await supabase
@@ -1881,7 +1548,7 @@ export function createApp(deps?: CreateAppDeps) {
           squadId: resumableSquad.id,
           squadCode: resumableSquad.squad_code,
           status: 'pending_payment',
-          paymentMode: useManualPayment ? 'manual' : 'checkout',
+          paymentMode: 'upi_qr',
           registrationToken,
         });
         return;
@@ -1960,7 +1627,7 @@ export function createApp(deps?: CreateAppDeps) {
 
       let createdSquad: { id: string; squad_code: string; status: string } | null = null;
       for (let attempt = 0; attempt < 3; attempt++) {
-        const initialCode = generateCode(useManualPayment ? 'RGN' : 'TMP');
+        const initialCode = generateCode('RGN');
         const { data, error } = await supabase
           .from('squads')
           .insert({
@@ -2038,7 +1705,7 @@ export function createApp(deps?: CreateAppDeps) {
         squadId: createdSquad.id,
         squadCode: createdSquad.squad_code,
         status: createdSquad.status,
-        paymentMode: useManualPayment ? 'manual' : 'checkout',
+        paymentMode: 'upi_qr',
         registrationToken,
       });
     } catch (err) {
@@ -2047,14 +1714,11 @@ export function createApp(deps?: CreateAppDeps) {
     }
   });
 
-  // Manual Payment Page claim ("I've paid") — marks squad under review and prevents auto-expiry
-  app.post('/api/register/manual-claim', paymentLimiter, async (req: Request, res: Response) => {
+  // Submit 12-digit UPI UTR after paying via UPI QR — marks payment submitted and extends squad hold
+  app.post('/api/payment/submit-utr', paymentLimiter, async (req: Request, res: Response) => {
     try {
-      const squadId = String(req.body?.squadId ?? '').trim();
-      if (!squadId) {
-        res.status(400).json({ error: 'squadId is required.' });
-        return;
-      }
+      const squadId = requireUuidParam(req.body?.squadId, res, 'squad ID');
+      if (!squadId) return;
 
       const rawToken = String(
         req.headers['x-registration-token'] ?? req.body?.registrationToken ?? ''
@@ -2062,6 +1726,25 @@ export function createApp(deps?: CreateAppDeps) {
       const tokenCheck = verifyRegistrationToken(rawToken, squadId);
       if (!tokenCheck.ok) {
         res.status(tokenCheck.status).json({ error: tokenCheck.error });
+        return;
+      }
+
+      const normalizedUtr = normalizeUtr(req.body?.utr);
+      if (!normalizedUtr) {
+        res.status(400).json({
+          error: 'Enter a valid 12-digit numeric UPI Transaction ID (UTR).',
+        });
+        return;
+      }
+
+      const rawPayerNote =
+        typeof req.body?.payerNote === 'string'
+          ? sanitizeText(req.body.payerNote).slice(0, 80)
+          : '';
+      const payerNote = rawPayerNote || null;
+
+      if (isDeadlinePassed()) {
+        res.status(403).json({ error: 'Registration deadline has passed.' });
         return;
       }
 
@@ -2073,134 +1756,13 @@ export function createApp(deps?: CreateAppDeps) {
 
       const { data: squad, error: sqErr } = await supabase
         .from('squads')
-        .select('id, squad_code, squad_name, status')
+        .select('id, squad_code, squad_name, status, manual_payment_status')
         .eq('id', squadId)
         .maybeSingle();
 
       if (sqErr) {
-        logSupabaseError('manual-claim fetch squad', sqErr);
-        res.status(500).json({ error: 'Unable to submit manual payment claim.' });
-        return;
-      }
-      if (!squad) {
-        res.status(404).json({ error: 'Squad record not found.' });
-        return;
-      }
-      if (squad.status === 'confirmed') {
-        res.json({
-          ok: true,
-          squadId: squad.id,
-          squadCode: squad.squad_code,
-          status: 'confirmed',
-          manualPaymentStatus: 'confirmed',
-        });
-        return;
-      }
-      if (squad.status !== 'pending_payment') {
-        res.status(400).json({ error: `Squad cannot be claimed in status "${squad.status}".` });
-        return;
-      }
-
-      const nowIso = new Date().toISOString();
-      const reviewHoldIso = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString();
-
-      const { error: updErr } = await supabase
-        .from('squads')
-        .update({
-          manual_payment_claimed_at: nowIso,
-          manual_payment_status: 'under_review',
-          expires_at: reviewHoldIso,
-        })
-        .eq('id', squad.id);
-
-      if (updErr) {
-        logSupabaseError('manual-claim update squad', updErr);
-        res.status(500).json({ error: 'Unable to submit payment claim for review.' });
-        return;
-      }
-
-      res.json({
-        ok: true,
-        squadId: squad.id,
-        squadCode: squad.squad_code,
-        squadName: squad.squad_name,
-        status: 'pending_payment',
-        manualPaymentStatus: 'under_review',
-      });
-    } catch (err) {
-      logSupabaseError('POST /api/register/manual-claim', err);
-      res.status(500).json({ error: 'Unable to submit payment claim.' });
-    }
-  });
-
-  app.post('/api/payment/create-order', paymentLimiter, async (req: Request, res: Response) => {
-    try {
-      const { squadId } = (req.body ?? {}) as { squadId?: string };
-      if (!squadId || typeof squadId !== 'string') {
-        res.status(400).json({ error: 'squadId is required.' });
-        return;
-      }
-
-      if (isDeadlinePassed()) {
-        res.status(403).json({ error: 'Registration deadline has passed.' });
-        return;
-      }
-
-      const supabase = resolveSupabase();
-      const razorpay = resolveRazorpay();
-
-      if (!supabase || !razorpay) {
-        res.status(503).json({
-          error:
-            'Razorpay or Supabase credentials are not configured on the server (.env).',
-        });
-        return;
-      }
-
-      await cleanupExpiredPendingSquads(supabase);
-
-      const { data: settings, error: settingsErr } = await supabase
-        .from('settings')
-        .select('registration_open, max_squads')
-        .eq('id', 1)
-        .maybeSingle();
-
-      if (settingsErr) {
-        logSupabaseError('create-order fetch settings', settingsErr);
-        res.status(500).json({ error: 'Unable to create Razorpay order.' });
-        return;
-      }
-
-      if (settings && !settings.registration_open) {
-        res.status(403).json({ error: 'Registrations are currently closed.' });
-        return;
-      }
-
-      const { count: confirmedCount, error: countErr } = await supabase
-        .from('squads')
-        .select('*', { count: 'exact', head: true })
-        .eq('status', 'confirmed');
-
-      if (countErr) {
-        logSupabaseError('create-order count confirmed squads', countErr);
-        res.status(500).json({ error: 'Unable to create Razorpay order.' });
-        return;
-      }
-
-      if ((confirmedCount ?? 0) >= (settings?.max_squads ?? 32)) {
-        res.status(409).json({ error: 'Tournament capacity is full.' });
-        return;
-      }
-
-      const { data: squad, error: squadErr } = await supabase
-        .from('squads')
-        .select('id, squad_name, status')
-        .eq('id', squadId)
-        .maybeSingle();
-
-      if (squadErr) {
-        logSupabaseError('create-order fetch squad', squadErr);
-        res.status(500).json({ error: 'Unable to create Razorpay order.' });
+        logSupabaseError('submit-utr fetch squad', sqErr);
+        res.status(500).json({ error: 'Unable to submit transaction ID.' });
         return;
       }
       if (!squad) {
@@ -2212,203 +1774,110 @@ export function createApp(deps?: CreateAppDeps) {
         return;
       }
       if (squad.status !== 'pending_payment') {
-        res.status(400).json({ error: `Squad cannot be paid in status "${squad.status}".` });
+        res.status(400).json({ error: `Cannot submit payment in status "${squad.status}".` });
         return;
       }
 
-      // Prevent duplicate payments & double-click duplicate Razorpay orders
-      const { data: existingPayments, error: existPayErr } = await supabase
+      const { data: squadPayments, error: sqPayErr } = await supabase
         .from('payments')
-        .select('id, razorpay_order_id, amount, status')
-        .eq('squad_id', squad.id)
-        .order('created_at', { ascending: false });
+        .select('id, status')
+        .eq('squad_id', squad.id);
 
-      if (existPayErr) {
-        logSupabaseError('create-order check existing payments', existPayErr);
-        res.status(500).json({ error: 'Unable to create Razorpay order.' });
+      if (sqPayErr) {
+        logSupabaseError('submit-utr check squad payments', sqPayErr);
+        res.status(500).json({ error: 'Unable to verify existing payments.' });
         return;
       }
 
-      const alreadyPaid = (existingPayments ?? []).find(
-        (p) => p.status === 'paid' || p.status === 'captured'
-      );
-      if (alreadyPaid) {
-        res.status(409).json({ error: 'Payment has already been completed for this squad.' });
+      if ((squadPayments ?? []).some((p) => p.status === 'paid' || p.status === 'captured')) {
+        res.status(409).json({ error: 'Payment has already been confirmed for this squad.' });
         return;
       }
-
-      const reusableOrder = (existingPayments ?? []).find(
-        (p) => p.status === 'created' && p.razorpay_order_id && p.amount === ENTRY_FEE_PAISE
-      );
-      if (reusableOrder?.razorpay_order_id) {
-        await supabase
-          .from('squads')
-          .update({ expires_at: new Date(Date.now() + ORDER_GRACE_MS).toISOString() })
-          .eq('id', squad.id);
-
-        res.json({
-          orderId: reusableOrder.razorpay_order_id,
-          amount: ENTRY_FEE_PAISE,
-          currency: 'INR',
-          keyId: process.env.RAZORPAY_KEY_ID,
-          squadId: squad.id,
+      if ((squadPayments ?? []).some((p) => p.status === 'submitted')) {
+        res.status(409).json({
+          error: 'A transaction ID is already submitted and under review for this squad.',
         });
         return;
       }
 
-      await supabase
-        .from('squads')
-        .update({ expires_at: new Date(Date.now() + ORDER_GRACE_MS).toISOString() })
-        .eq('id', squad.id);
-
-      const order = await razorpay.orders.create({
-        amount: ENTRY_FEE_PAISE,
-        currency: 'INR',
-        receipt: squad.id.slice(0, 36),
-        notes: {
-          squadId: squad.id,
-          squadName: squad.squad_name,
-          supportEmail: process.env.SUPPORT_EMAIL || 'hello@velomvisuals.com',
-        },
-      });
-
-      const { error: payErr } = await supabase.from('payments').insert({
-        squad_id: squad.id,
-        razorpay_order_id: order.id,
-        amount: ENTRY_FEE_PAISE,
-        status: 'created',
-      });
-
-      if (payErr) {
-        logSupabaseError('create-order insert payments', payErr);
-        res.status(500).json({ error: 'Unable to create Razorpay order.' });
-        return;
-      }
-
-      res.json({
-        orderId: order.id,
-        amount: ENTRY_FEE_PAISE,
-        currency: 'INR',
-        keyId: process.env.RAZORPAY_KEY_ID,
-        squadId: squad.id,
-      });
-    } catch (err) {
-      logSupabaseError('POST /api/payment/create-order unexpected error', err);
-      res.status(500).json({ error: 'Unable to create Razorpay order.' });
-    }
-  });
-
-  app.post('/api/payment/verify', paymentLimiter, async (req: Request, res: Response) => {
-    try {
-      const { razorpay_order_id, razorpay_payment_id, razorpay_signature } = (req.body ?? {}) as {
-        razorpay_order_id?: string;
-        razorpay_payment_id?: string;
-        razorpay_signature?: string;
-      };
-
-      if (!razorpay_order_id || !razorpay_payment_id || !razorpay_signature) {
-        res.status(400).json({ error: 'Missing Razorpay payment verification parameters.' });
-        return;
-      }
-
-      const keySecret = process.env.RAZORPAY_KEY_SECRET;
-      const supabase = resolveSupabase();
-
-      if (!keySecret || !supabase) {
-        res.status(503).json({ error: 'Payment verification is not configured on the server.' });
-        return;
-      }
-
-      const expectedSignature = crypto
-        .createHmac('sha256', keySecret)
-        .update(`${razorpay_order_id}|${razorpay_payment_id}`)
-        .digest('hex');
-
-      if (!timingSafeHexEqual(expectedSignature, razorpay_signature)) {
-        const { error: failErr } = await supabase
-          .from('payments')
-          .update({ status: 'failed' })
-          .eq('razorpay_order_id', razorpay_order_id);
-        if (failErr) logSupabaseError('verify mark payment failed', failErr);
-
-        res.status(400).json({ error: 'Invalid payment signature. Payment rejected.' });
-        return;
-      }
-
-      const { data: orderPaymentRow, error: orderFetchErr } = await supabase
+      const { data: dupUtrRow, error: dupUtrErr } = await supabase
         .from('payments')
-        .select('id, squad_id, amount')
-        .eq('razorpay_order_id', razorpay_order_id)
+        .select('id, squad_id')
+        .eq('utr', normalizedUtr)
         .maybeSingle();
 
-      if (orderFetchErr) {
-        logSupabaseError('verify fetch payment order', orderFetchErr);
-        res.status(500).json({ error: 'Payment verification failed on the server.' });
+      if (dupUtrErr) {
+        logSupabaseError('submit-utr duplicate utr check', dupUtrErr);
+        res.status(500).json({ error: 'Unable to validate transaction ID.' });
+        return;
+      }
+      if (dupUtrRow) {
+        res.status(409).json({
+          error: 'This transaction ID is already used by another squad',
+        });
         return;
       }
 
-      let squadStillExists = false;
-      if (orderPaymentRow) {
-        const { data: squadRow, error: sqCheckErr } = await supabase
-          .from('squads')
-          .select('id')
-          .eq('id', orderPaymentRow.squad_id)
-          .maybeSingle();
-        if (sqCheckErr) {
-          logSupabaseError('verify check squad exists', sqCheckErr);
-          res.status(500).json({ error: 'Payment verification failed on the server.' });
+      const nowIso = new Date().toISOString();
+      const reviewHoldIso = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString();
+
+      const { data: insertedPayment, error: insErr } = await supabase
+        .from('payments')
+        .insert({
+          squad_id: squad.id,
+          razorpay_order_id: null,
+          razorpay_payment_id: null,
+          payment_method: 'upi_qr',
+          amount: ENTRY_FEE_PAISE,
+          utr: normalizedUtr,
+          payer_note: payerNote,
+          status: 'submitted',
+          submitted_at: nowIso,
+        })
+        .select('id, squad_id, status, submitted_at')
+        .single();
+
+      if (insErr || !insertedPayment) {
+        if (insErr?.code === '23505') {
+          res.status(409).json({
+            error: 'This transaction ID is already used by another squad',
+          });
           return;
         }
-        squadStillExists = Boolean(squadRow);
-      }
-
-      if (!orderPaymentRow || !squadStillExists) {
-        await recordOrphanPayment(supabase, {
-          orderId: razorpay_order_id,
-          paymentId: razorpay_payment_id,
-          amount: orderPaymentRow?.amount ?? ENTRY_FEE_PAISE,
-          source: 'checkout',
-          reason: !orderPaymentRow ? 'order_missing' : 'squad_missing',
-          squadId: orderPaymentRow?.squad_id ?? null,
-        });
-
-        res.status(202).json({
-          verified: true,
-          orphanRecorded: true,
-          paymentId: razorpay_payment_id,
-          message:
-            'Your payment was verified, but your temporary squad record was missing. Your payment has been logged for manual recovery or refund — contact hello@velomvisuals.com with your Payment ID.',
-        });
+        logSupabaseError('submit-utr insert payment', insErr);
+        res.status(500).json({ error: 'Unable to save transaction ID.' });
         return;
       }
 
-      const confirmResult = await confirmSquadAndPayment(
-        supabase,
-        razorpay_order_id,
-        razorpay_payment_id,
-        undefined,
-        { source: 'checkout' }
-      );
+      const { error: updErr } = await supabase
+        .from('squads')
+        .update({
+          manual_payment_claimed_at: nowIso,
+          manual_payment_status: 'under_review',
+          expires_at: reviewHoldIso,
+          admin_notes: null,
+        })
+        .eq('id', squad.id);
 
-      if (confirmResult.outcome === 'no_slot') {
-        res.status(409).json({
-          error: NO_SLOT_PLAYER_MESSAGE,
-          verified: true,
-          capacityFull: true,
-          orphanRecorded: true,
-          paymentId: razorpay_payment_id,
-          message: NO_SLOT_PLAYER_MESSAGE,
-        });
+      if (updErr) {
+        logSupabaseError('submit-utr update squad', updErr);
+        res.status(500).json({ error: 'Unable to update squad review status.' });
         return;
       }
 
-      res.json({
-        verified: true,
-        squad: confirmResult.squad,
+      res.status(201).json({
+        ok: true,
+        paymentId: insertedPayment.id,
+        squadId: squad.id,
+        squadCode: squad.squad_code,
+        squadName: squad.squad_name,
+        status: 'pending_payment',
+        manualPaymentStatus: 'under_review',
+        submittedAt: insertedPayment.submitted_at ?? nowIso,
       });
     } catch (err) {
-      logSupabaseError('POST /api/payment/verify failed', err);
-      res.status(500).json({ error: 'Payment verification failed on the server.' });
+      logSupabaseError('POST /api/payment/submit-utr', err);
+      res.status(500).json({ error: 'Unable to submit transaction ID.' });
     }
   });
 
@@ -2477,7 +1946,9 @@ export function createApp(deps?: CreateAppDeps) {
 
       const { data: squad, error } = await supabase
         .from('squads')
-        .select('id, squad_code, squad_name, captain_name, status, manual_payment_status, created_at')
+        .select(
+          'id, squad_code, squad_name, captain_name, status, manual_payment_status, admin_notes, created_at'
+        )
         .eq('squad_code', normalizedCode)
         .eq('captain_phone', normalizedPhone)
         .maybeSingle();
@@ -2496,12 +1967,35 @@ export function createApp(deps?: CreateAppDeps) {
         .eq('squad_id', squad.id)
         .order('role', { ascending: true });
 
+      let rejectReason: string | null = null;
+      if ((squad.manual_payment_status ?? 'none') === 'rejected') {
+        const { data: rejectedPay } = await supabase
+          .from('payments')
+          .select('reject_reason')
+          .eq('squad_id', squad.id)
+          .eq('status', 'rejected')
+          .order('created_at', { ascending: false })
+          .limit(1)
+          .maybeSingle();
+        rejectReason =
+          (rejectedPay as { reject_reason?: string | null } | null)?.reject_reason ??
+          (squad as { admin_notes?: string | null }).admin_notes ??
+          null;
+      }
+
+      const registrationToken =
+        squad.status === 'pending_payment' ? issueRegistrationToken(squad.id) : null;
+
       res.json({
+        ...(squad.status === 'pending_payment' && registrationToken
+          ? { squadId: squad.id, registrationToken }
+          : {}),
         squadCode: squad.squad_code,
         squadName: squad.squad_name,
         captainName: squad.captain_name,
         status: squad.status,
         manualPaymentStatus: squad.manual_payment_status ?? 'none',
+        rejectReason,
         createdAt: squad.created_at,
         players: (players ?? []).map((p) => ({
           name: String((p as { player_name?: string | null }).player_name ?? ''),
@@ -2721,10 +2215,10 @@ export function createApp(deps?: CreateAppDeps) {
   // PROTECTED ADMIN ROUTES (Supabase Auth Bearer JWT + app_metadata.role=admin)
   // All admin reads/writes execute server-side using SUPABASE_SERVICE_ROLE_KEY.
   // ---------------------------------------------------------------------------
-  async function requireAdmin(
+  async function requireAdminContext(
     req: Request,
     res: Response
-  ): Promise<SupabaseClient | null> {
+  ): Promise<{ supabase: SupabaseClient; adminEmail: string } | null> {
     const supabase = resolveSupabase();
     if (!supabase) {
       res.status(503).json({ error: 'Supabase secret key is not configured on the server.' });
@@ -2752,7 +2246,18 @@ export function createApp(deps?: CreateAppDeps) {
       return null;
     }
 
-    return supabase;
+    return {
+      supabase,
+      adminEmail: user.email?.trim().toLowerCase() || user.id,
+    };
+  }
+
+  async function requireAdmin(
+    req: Request,
+    res: Response
+  ): Promise<SupabaseClient | null> {
+    const ctx = await requireAdminContext(req, res);
+    return ctx?.supabase ?? null;
   }
 
   app.get('/api/admin/overview', async (req: Request, res: Response) => {
@@ -3255,9 +2760,6 @@ export function createApp(deps?: CreateAppDeps) {
         stream_url: streamCheck.value,
         updated_at: new Date().toISOString(),
       };
-      if (req.body?.use_manual_payment !== undefined) {
-        updatePayload.use_manual_payment = Boolean(req.body.use_manual_payment);
-      }
 
       const { data, error } = await supabase
         .from('settings')
@@ -3279,145 +2781,333 @@ export function createApp(deps?: CreateAppDeps) {
     }
   });
 
-  // Admin: Mark a pending manual payment as paid (requires unique Razorpay pay_... ID)
-  app.post('/api/admin/manual-payments/:squadId/confirm', async (req: Request, res: Response) => {
+  // Admin: List pending and all UPI payments with verification warnings
+  app.get('/api/admin/payments', async (req: Request, res: Response) => {
     try {
       const supabase = await requireAdmin(req, res);
       if (!supabase) return;
 
-      const squadId = requireUuidParam(req.params.squadId, res, 'squad ID');
-      if (!squadId) return;
-      const paymentId = sanitizeText(String(req.body?.paymentId ?? ''));
+      const filter = String(req.query.status ?? 'all').trim().toLowerCase();
 
-      if (!/^pay_[A-Za-z0-9]{8,40}$/.test(paymentId)) {
-        res.status(400).json({
-          error: 'Enter a valid Razorpay Payment ID starting with "pay_" (e.g. pay_Q1abcXYZ123).',
-        });
+      const [payRes, sqRes, setRes, orphanRes] = await Promise.all([
+        supabase.from('payments').select('*').order('created_at', { ascending: false }),
+        supabase
+          .from('squads')
+          .select('id, squad_code, squad_name, captain_name, captain_phone, status, manual_payment_status'),
+        supabase.from('settings').select('max_squads').eq('id', 1).maybeSingle(),
+        supabase
+          .from('orphan_payments')
+          .select('*')
+          .order('resolved', { ascending: true })
+          .order('created_at', { ascending: false }),
+      ]);
+
+      const orphanErr =
+        orphanRes.error && orphanRes.error.code !== '42P01' ? orphanRes.error : null;
+
+      const firstErr = payRes.error || sqRes.error || setRes.error || orphanErr;
+      if (firstErr) {
+        logSupabaseError('GET /api/admin/payments fetch', firstErr);
+        res.status(500).json({ error: 'Failed to load payments.' });
         return;
       }
 
-      const { data: existingPay, error: dupPayErr } = await supabase
+      const squadsList = (sqRes.data ?? []) as Array<{
+        id: string;
+        squad_code: string;
+        squad_name: string;
+        captain_name: string;
+        captain_phone: string;
+        status: string;
+        manual_payment_status?: string | null;
+      }>;
+      const squadMap = new Map(squadsList.map((s) => [s.id, s]));
+      const maxSquads = Number(setRes.data?.max_squads) || 32;
+      const confirmedCount = squadsList.filter((s) => s.status === 'confirmed').length;
+      const noSlotLeft = confirmedCount >= maxSquads;
+
+      const rawPayments = (payRes.data ?? []) as Array<{
+        id: string;
+        squad_id: string;
+        utr?: string | null;
+        payer_note?: string | null;
+        payment_method?: string | null;
+        amount: number;
+        amount_received?: number | null;
+        status: string;
+        submitted_at?: string | null;
+        confirmed_by?: string | null;
+        confirmed_at?: string | null;
+        reject_reason?: string | null;
+        verified_at?: string | null;
+        created_at: string;
+      }>;
+
+      const utrCounts = new Map<string, number>();
+      for (const p of rawPayments) {
+        const key = (p.utr ?? '').trim().toLowerCase();
+        if (key) utrCounts.set(key, (utrCounts.get(key) ?? 0) + 1);
+      }
+
+      const nowMs = Date.now();
+      const enriched = rawPayments.map((p) => {
+        const squad = squadMap.get(p.squad_id) ?? null;
+        const utrKey = (p.utr ?? '').trim().toLowerCase();
+        const submittedTs = p.submitted_at
+          ? new Date(p.submitted_at).getTime()
+          : new Date(p.created_at).getTime();
+        const warnings = {
+          utrReused: Boolean(utrKey && (utrCounts.get(utrKey) ?? 0) > 1),
+          noSlotLeft: noSlotLeft && squad?.status !== 'confirmed',
+          staleOver24h:
+            p.status === 'submitted' &&
+            Number.isFinite(submittedTs) &&
+            nowMs - submittedTs > 24 * 60 * 60 * 1000,
+        };
+        return {
+          ...p,
+          squad,
+          warnings,
+        };
+      });
+
+      const pending = enriched.filter((p) => p.status === 'submitted');
+      const filteredPayments = enriched.filter((p) => {
+        if (filter === 'pending') return p.status === 'submitted';
+        if (filter === 'confirmed') return p.status === 'paid' || p.status === 'captured';
+        if (filter === 'rejected') return p.status === 'rejected';
+        return true;
+      });
+
+      res.json({
+        pending,
+        payments: filteredPayments,
+        orphanPayments: orphanRes.error ? [] : orphanRes.data ?? [],
+        confirmedCount,
+        maxSquads,
+      });
+    } catch (err) {
+      logSupabaseError('GET /api/admin/payments', err);
+      res.status(500).json({ error: 'Failed to load payments.' });
+    }
+  });
+
+  // Admin: Verify and confirm a submitted UPI payment by payment row ID (idempotent)
+  app.post('/api/admin/payments/:id/confirm', async (req: Request, res: Response) => {
+    try {
+      const ctx = await requireAdminContext(req, res);
+      if (!ctx) return;
+      const { supabase, adminEmail } = ctx;
+
+      const paymentRowId = requireUuidParam(req.params.id, res, 'payment ID');
+      if (!paymentRowId) return;
+
+      const { data: payment, error: payErr } = await supabase
         .from('payments')
-        .select('id, squad_id')
-        .eq('razorpay_payment_id', paymentId)
+        .select('*')
+        .eq('id', paymentRowId)
         .maybeSingle();
 
-      if (dupPayErr) {
-        logSupabaseError('manual confirm duplicate paymentId check', dupPayErr);
-        res.status(500).json({ error: 'Unable to validate payment ID.' });
+      if (payErr) {
+        logSupabaseError('admin confirm payment fetch', payErr);
+        res.status(500).json({ error: 'Unable to load payment record.' });
         return;
       }
-      if (existingPay) {
-        res.status(409).json({
-          error: `Payment ID ${paymentId} is already recorded on another payment.`,
-        });
+      if (!payment) {
+        res.status(404).json({ error: 'Payment record not found.' });
         return;
       }
 
       const { data: squad, error: sqErr } = await supabase
         .from('squads')
-        .select('id, squad_code, squad_name, status')
-        .eq('id', squadId)
+        .select('*')
+        .eq('id', payment.squad_id)
         .maybeSingle();
 
       if (sqErr) {
-        logSupabaseError('manual confirm fetch squad', sqErr);
-        res.status(500).json({ error: 'Unable to load squad.' });
+        logSupabaseError('admin confirm fetch squad', sqErr);
+        res.status(500).json({ error: 'Unable to load squad record.' });
         return;
       }
       if (!squad) {
-        res.status(404).json({ error: 'Squad not found.' });
-        return;
-      }
-      if (squad.status !== 'pending_payment') {
-        res.status(409).json({ error: `Squad is already in status "${squad.status}".` });
+        res.status(404).json({ error: 'Squad record not found.' });
         return;
       }
 
-      const { data: insertedPay, error: insErr } = await supabase
-        .from('payments')
-        .insert({
-          squad_id: squad.id,
-          razorpay_order_id: null,
-          razorpay_payment_id: paymentId,
-          amount: ENTRY_FEE_PAISE,
-          status: 'paid',
-          verified_at: new Date().toISOString(),
-        })
-        .select('*')
-        .single();
-
-      if (insErr || !insertedPay) {
-        if (insErr?.code === '23505') {
-          res.status(409).json({
-            error: `Payment ID ${paymentId} is already recorded.`,
-          });
-          return;
-        }
-        logSupabaseError('manual confirm insert payment', insErr);
-        res.status(500).json({ error: 'Failed to create payment record.' });
-        return;
-      }
-
-      const confirmRes = await confirmSquadAndPayment(supabase, '', paymentId, insertedPay.id, {
-        source: 'payment_page',
-      });
-
-      if (confirmRes.outcome === 'no_slot') {
-        res.status(409).json({
-          error:
-            'Tournament capacity is full (payment recorded as Needs refund). Increase max squads in Settings before confirming, or process a refund.',
-          capacityFull: true,
-          orphanRecorded: true,
-          payment: insertedPay,
+      // Idempotent if this payment is already confirmed
+      if ((payment.status === 'paid' || payment.status === 'captured') && squad.status === 'confirmed') {
+        res.json({
+          ok: true,
+          idempotent: true,
+          payment,
+          squad,
         });
         return;
       }
 
-      await supabase
-        .from('squads')
-        .update({ manual_payment_status: 'confirmed' })
-        .eq('id', squad.id);
+      if (payment.status === 'rejected') {
+        res.status(409).json({
+          error: 'This payment was already rejected. Wait for the captain to submit a new transaction ID.',
+        });
+        return;
+      }
+
+      const rawAmount = req.body?.amount_received;
+      let amountReceived: number;
+      if (rawAmount === undefined || rawAmount === null || rawAmount === '') {
+        amountReceived =
+          typeof payment.amount_received === 'number'
+            ? payment.amount_received
+            : ENTRY_FEE_RUPEES;
+      } else {
+        const parsed = Number(rawAmount);
+        if (!Number.isInteger(parsed) || parsed < 0 || parsed > 100000) {
+          res.status(400).json({
+            error: 'amount_received must be a valid whole-rupee integer amount.',
+          });
+          return;
+        }
+        amountReceived = parsed;
+      }
+
+      const confirmAnyway = Boolean(req.body?.confirm_anyway);
+      const note =
+        typeof req.body?.note === 'string' ? sanitizeText(req.body.note).slice(0, 240) : '';
+
+      if (amountReceived !== ENTRY_FEE_RUPEES && (!confirmAnyway || note.length < 3)) {
+        res.status(400).json({
+          error: `Amount received (₹${amountReceived}) does not equal ₹${ENTRY_FEE_RUPEES}. Reject the payment or choose "Confirm anyway" with a written note.`,
+          amountMismatch: true,
+        });
+        return;
+      }
+
+      if (squad.status !== 'pending_payment') {
+        res.status(409).json({ error: `Squad cannot be confirmed in status "${squad.status}".` });
+        return;
+      }
+
+      const utrLabel = payment.utr ? `UTR:${payment.utr}` : payment.id;
+      const confirmRes = await confirmSquadAndPayment(supabase, '', utrLabel, payment.id, {
+        source: 'upi_qr',
+        payerEmail: squad.captain_email ?? null,
+        payerPhone: squad.captain_phone ?? null,
+        rawNotes: {
+          amount_received: amountReceived,
+          ...(note ? { note } : {}),
+        },
+      });
+
+      const nowIso = new Date().toISOString();
+      const { data: updatedPayment } = await supabase
+        .from('payments')
+        .update({
+          amount_received: amountReceived,
+          confirmed_by: adminEmail,
+          confirmed_at: nowIso,
+        })
+        .eq('id', payment.id)
+        .select('*')
+        .single();
+
+      if (confirmRes.outcome === 'no_slot') {
+        res.status(409).json({
+          error:
+            'Tournament capacity is full (payment recorded as "paid, no slot (capacity full)" with Needs refund). Increase max squads in Settings before confirming, or process a refund.',
+          capacityFull: true,
+          orphanRecorded: true,
+          payment: updatedPayment ?? payment,
+        });
+        return;
+      }
 
       const { data: updatedSquad } = await supabase
         .from('squads')
-        .select('*')
+        .update({
+          manual_payment_status: 'confirmed',
+          ...(note ? { admin_notes: note } : {}),
+        })
         .eq('id', squad.id)
+        .select('*')
         .single();
 
       res.json({
         ok: true,
         confirmed: confirmRes.squad,
-        squad: updatedSquad,
-        payment: insertedPay,
+        squad: updatedSquad ?? squad,
+        payment: updatedPayment ?? payment,
       });
     } catch (err) {
-      logSupabaseError('POST /api/admin/manual-payments/:squadId/confirm', err);
-      res.status(500).json({ error: 'Failed to confirm manual payment.' });
+      logSupabaseError('POST /api/admin/payments/:id/confirm', err);
+      res.status(500).json({ error: 'Failed to confirm payment.' });
     }
   });
 
-  // Admin: Reject manual payment claim and ask captain to re-pay
-  app.post('/api/admin/manual-payments/:squadId/reject', async (req: Request, res: Response) => {
+  // Admin: Reject a submitted UPI payment with required reason (idempotent)
+  app.post('/api/admin/payments/:id/reject', async (req: Request, res: Response) => {
     try {
-      const supabase = await requireAdmin(req, res);
-      if (!supabase) return;
+      const ctx = await requireAdminContext(req, res);
+      if (!ctx) return;
+      const { supabase, adminEmail } = ctx;
 
-      const squadId = requireUuidParam(req.params.squadId, res, 'squad ID');
-      if (!squadId) return;
-      const rawNote =
-        typeof req.body?.reason === 'string' ? sanitizeText(req.body.reason) : '';
-      const adminNotes =
-        rawNote || 'Manual payment could not be verified — please re-pay ₹149 and resubmit.';
+      const paymentRowId = requireUuidParam(req.params.id, res, 'payment ID');
+      if (!paymentRowId) return;
+
+      const reason =
+        typeof req.body?.reason === 'string' ? sanitizeText(req.body.reason).slice(0, 240) : '';
+      if (!reason || reason.length < 3) {
+        res.status(400).json({
+          error: 'A rejection reason (at least 3 characters) is required.',
+        });
+        return;
+      }
+
+      const { data: payment, error: payErr } = await supabase
+        .from('payments')
+        .select('*')
+        .eq('id', paymentRowId)
+        .maybeSingle();
+
+      if (payErr) {
+        logSupabaseError('admin reject fetch payment', payErr);
+        res.status(500).json({ error: 'Unable to load payment record.' });
+        return;
+      }
+      if (!payment) {
+        res.status(404).json({ error: 'Payment record not found.' });
+        return;
+      }
+
+      if (payment.status === 'rejected') {
+        const { data: squadRow } = await supabase
+          .from('squads')
+          .select('*')
+          .eq('id', payment.squad_id)
+          .maybeSingle();
+        res.json({
+          ok: true,
+          idempotent: true,
+          payment,
+          squad: squadRow ?? null,
+        });
+        return;
+      }
+
+      if (payment.status === 'paid' || payment.status === 'captured') {
+        res.status(409).json({
+          error: 'Cannot reject a payment that has already been confirmed as paid.',
+        });
+        return;
+      }
 
       const { data: squad, error: sqErr } = await supabase
         .from('squads')
-        .select('id, status')
-        .eq('id', squadId)
+        .select('*')
+        .eq('id', payment.squad_id)
         .maybeSingle();
 
       if (sqErr) {
-        logSupabaseError('manual reject fetch squad', sqErr);
+        logSupabaseError('admin reject fetch squad', sqErr);
         res.status(500).json({ error: 'Unable to load squad.' });
         return;
       }
@@ -3425,33 +3115,56 @@ export function createApp(deps?: CreateAppDeps) {
         res.status(404).json({ error: 'Squad not found.' });
         return;
       }
-      if (squad.status !== 'pending_payment') {
-        res.status(400).json({ error: `Cannot reject squad in status "${squad.status}".` });
-        return;
-      }
 
-      const { data: updatedSquad, error: updErr } = await supabase
-        .from('squads')
+      const nowIso = new Date().toISOString();
+      const { data: updatedPayment, error: payUpdErr } = await supabase
+        .from('payments')
         .update({
-          manual_payment_claimed_at: null,
-          manual_payment_status: 'rejected',
-          expires_at: new Date(Date.now() + 48 * 60 * 60 * 1000).toISOString(),
-          admin_notes: adminNotes,
+          status: 'rejected',
+          reject_reason: reason,
+          confirmed_by: adminEmail,
+          confirmed_at: nowIso,
         })
-        .eq('id', squad.id)
+        .eq('id', payment.id)
         .select('*')
         .single();
 
-      if (updErr) {
-        logSupabaseError('manual reject update squad', updErr);
-        res.status(400).json({ error: 'Failed to reject manual payment.' });
+      if (payUpdErr) {
+        logSupabaseError('admin reject update payment', payUpdErr);
+        res.status(400).json({ error: 'Failed to reject payment.' });
         return;
       }
 
-      res.json({ ok: true, squad: updatedSquad });
+      let updatedSquad = squad;
+      if (squad.status === 'pending_payment') {
+        const { data: sqUpd, error: sqUpdErr } = await supabase
+          .from('squads')
+          .update({
+            manual_payment_claimed_at: null,
+            manual_payment_status: 'rejected',
+            expires_at: new Date(Date.now() + 48 * 60 * 60 * 1000).toISOString(),
+            admin_notes: reason,
+          })
+          .eq('id', squad.id)
+          .select('*')
+          .single();
+
+        if (sqUpdErr) {
+          logSupabaseError('admin reject update squad', sqUpdErr);
+          res.status(400).json({ error: 'Failed to update squad rejection state.' });
+          return;
+        }
+        if (sqUpd) updatedSquad = sqUpd;
+      }
+
+      res.json({
+        ok: true,
+        payment: updatedPayment,
+        squad: updatedSquad,
+      });
     } catch (err) {
-      logSupabaseError('POST /api/admin/manual-payments/:squadId/reject', err);
-      res.status(500).json({ error: 'Failed to reject manual payment.' });
+      logSupabaseError('POST /api/admin/payments/:id/reject', err);
+      res.status(500).json({ error: 'Failed to reject payment.' });
     }
   });
 

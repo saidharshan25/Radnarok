@@ -1,8 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import crypto from 'node:crypto';
 import type { SupabaseClient } from '@supabase/supabase-js';
-import type Razorpay from 'razorpay';
 import { cleanupExpiredPendingSquads, createApp } from '../app.js';
 
 interface MockSquad {
@@ -32,25 +30,15 @@ interface MockPayment {
   squad_id: string;
   razorpay_order_id: string | null;
   razorpay_payment_id: string | null;
+  utr?: string | null;
+  payer_note?: string | null;
+  payment_method?: string | null;
   amount: number;
+  amount_received?: number | null;
   status: string;
+  submitted_at?: string | null;
   verified_at: string | null;
   created_at: string;
-}
-
-interface MockOrphanPayment {
-  id: string;
-  razorpay_order_id: string | null;
-  razorpay_payment_id: string;
-  amount: number;
-  currency: string;
-  source: string;
-  reason: string;
-  squad_code: string | null;
-  squad_id: string | null;
-  payer_email: string | null;
-  payer_phone: string | null;
-  resolved: boolean;
 }
 
 type TableRow = Record<string, unknown>;
@@ -61,7 +49,7 @@ function createMockSupabase(initial?: {
   payments?: MockPayment[];
 }) {
   const tables: Record<string, TableRow[]> = {
-    settings: [{ id: 1, registration_open: true, max_squads: 32, use_manual_payment: false }],
+    settings: [{ id: 1, registration_open: true, max_squads: 32 }],
     squads: (initial?.squads ?? []).map((s) => ({ ...s })),
     players: (initial?.players ?? []).map((p) => ({ ...p })),
     payments: (initial?.payments ?? []).map((p) => ({ ...p })),
@@ -119,8 +107,24 @@ function createMockSupabase(initial?: {
       return this;
     }
 
+    neq(col: string, val: unknown) {
+      this.filters.push((r) => r[col] !== val);
+      return this;
+    }
+
+    ilike(col: string, val: string) {
+      const target = val.toLowerCase();
+      this.filters.push((r) => String(r[col] ?? '').toLowerCase() === target);
+      return this;
+    }
+
     lt(col: string, val: string) {
       this.filters.push((r) => String(r[col] ?? '') < val);
+      return this;
+    }
+
+    gte(col: string, val: string) {
+      this.filters.push((r) => String(r[col] ?? '') >= val);
       return this;
     }
 
@@ -131,6 +135,10 @@ function createMockSupabase(initial?: {
     }
 
     order() {
+      return this;
+    }
+
+    limit() {
       return this;
     }
 
@@ -245,14 +253,14 @@ function createMockSupabase(initial?: {
   return client;
 }
 
-test('SEC-02.1: fallback cleanup never deletes squads with created/authorized/captured/paid payments or manual claims', async () => {
+test('SEC-02.1: fallback cleanup protects submitted/paid/under_review squads and deletes abandoned expired unpaid squads', async () => {
   const past = new Date(Date.now() - 2 * 60 * 60 * 1000).toISOString();
   const mock = createMockSupabase({
     squads: [
       {
-        id: 'sq-created',
-        squad_code: 'TMP-00001',
-        squad_name: 'Created Squad',
+        id: 'sq-submitted',
+        squad_code: 'RGN-00001',
+        squad_name: 'Submitted UTR Squad',
         captain_email: 'c1@test.local',
         captain_auth_user_id: null,
         status: 'pending_payment',
@@ -262,32 +270,8 @@ test('SEC-02.1: fallback cleanup never deletes squads with created/authorized/ca
         manual_payment_status: 'none',
       },
       {
-        id: 'sq-authorized',
-        squad_code: 'TMP-00002',
-        squad_name: 'Authorized Squad',
-        captain_email: 'c2@test.local',
-        captain_auth_user_id: null,
-        status: 'pending_payment',
-        expires_at: past,
-        is_test: true,
-        manual_payment_claimed_at: null,
-        manual_payment_status: 'none',
-      },
-      {
-        id: 'sq-captured',
-        squad_code: 'TMP-00003',
-        squad_name: 'Captured Squad',
-        captain_email: 'c3@test.local',
-        captain_auth_user_id: null,
-        status: 'pending_payment',
-        expires_at: past,
-        is_test: true,
-        manual_payment_claimed_at: null,
-        manual_payment_status: 'none',
-      },
-      {
         id: 'sq-paid',
-        squad_code: 'TMP-00004',
+        squad_code: 'RGN-00004',
         squad_name: 'Paid Squad',
         captain_email: 'c4@test.local',
         captain_auth_user_id: null,
@@ -311,7 +295,7 @@ test('SEC-02.1: fallback cleanup never deletes squads with created/authorized/ca
       },
       {
         id: 'sq-abandoned',
-        squad_code: 'TMP-00006',
+        squad_code: 'RGN-00006',
         squad_name: 'Abandoned Squad',
         captain_email: 'c6@test.local',
         captain_auth_user_id: null,
@@ -323,119 +307,48 @@ test('SEC-02.1: fallback cleanup never deletes squads with created/authorized/ca
       },
     ],
     payments: [
-      { id: 'p1', squad_id: 'sq-created', razorpay_order_id: 'ord_1', razorpay_payment_id: null, amount: 14900, status: 'created', verified_at: null, created_at: past },
-      { id: 'p2', squad_id: 'sq-authorized', razorpay_order_id: 'ord_2', razorpay_payment_id: 'pay_2', amount: 14900, status: 'authorized', verified_at: null, created_at: past },
-      { id: 'p3', squad_id: 'sq-captured', razorpay_order_id: 'ord_3', razorpay_payment_id: 'pay_3', amount: 14900, status: 'captured', verified_at: null, created_at: past },
-      { id: 'p4', squad_id: 'sq-paid', razorpay_order_id: 'ord_4', razorpay_payment_id: 'pay_4', amount: 14900, status: 'paid', verified_at: past, created_at: past },
+      {
+        id: 'p1',
+        squad_id: 'sq-submitted',
+        razorpay_order_id: null,
+        razorpay_payment_id: null,
+        utr: '412345678901',
+        payment_method: 'upi_qr',
+        amount: 14900,
+        status: 'submitted',
+        submitted_at: past,
+        verified_at: null,
+        created_at: past,
+      },
+      {
+        id: 'p4',
+        squad_id: 'sq-paid',
+        razorpay_order_id: null,
+        razorpay_payment_id: null,
+        utr: '412345678904',
+        payment_method: 'upi_qr',
+        amount: 14900,
+        status: 'paid',
+        submitted_at: past,
+        verified_at: past,
+        created_at: past,
+      },
     ],
   });
 
   await cleanupExpiredPendingSquads(mock as unknown as SupabaseClient);
 
   const remainingIds = new Set(mock.tables.squads.map((s) => s.id as string));
-  assert.equal(remainingIds.has('sq-created'), true);
-  assert.equal(remainingIds.has('sq-authorized'), true);
-  assert.equal(remainingIds.has('sq-captured'), true);
+  assert.equal(remainingIds.has('sq-submitted'), true);
   assert.equal(remainingIds.has('sq-paid'), true);
   assert.equal(remainingIds.has('sq-manual'), true);
   assert.equal(remainingIds.has('sq-abandoned'), false);
 });
 
-test('SEC-02.2 & 02.3: create-order sets 24h grace and verify confirms even after hold expired', async () => {
-  process.env.RAZORPAY_KEY_ID = 'rzp_test_local';
-  process.env.RAZORPAY_KEY_SECRET = 'secret_test_123456';
-  process.env.RAZORPAY_WEBHOOK_SECRET = 'webhook_secret_123456';
-
-  const past = new Date(Date.now() - 2 * 60 * 60 * 1000).toISOString();
-  const future = new Date(Date.now() + 25 * 60 * 1000).toISOString();
-  const mock = createMockSupabase({
-    squads: [
-      {
-        id: 'sq-hold',
-        squad_code: 'TMP-HOLD2',
-        squad_name: 'Hold Squad',
-        captain_email: 'hold@test.local',
-        captain_auth_user_id: null,
-        status: 'pending_payment',
-        expires_at: future,
-        is_test: true,
-        manual_payment_claimed_at: null,
-        manual_payment_status: 'none',
-      },
-    ],
-    players: [
-      { id: 'pl-1', squad_id: 'sq-hold', player_name: 'Player One', player_phone: '9000000101', player_email: 'p1@test.local', role: 'player' },
-      { id: 'pl-2', squad_id: 'sq-hold', player_name: 'Player Two', player_phone: '9000000102', player_email: 'p2@test.local', role: 'player' },
-      { id: 'pl-3', squad_id: 'sq-hold', player_name: 'Player Three', player_phone: '9000000103', player_email: 'p3@test.local', role: 'player' },
-      { id: 'pl-4', squad_id: 'sq-hold', player_name: 'Player Four', player_phone: '9000000104', player_email: 'p4@test.local', role: 'player' },
-    ],
-  });
-
-  const mockRazorpay = {
-    orders: {
-      async create() {
-        return { id: 'order_test_grace_1', amount: 14900, currency: 'INR' };
-      },
-    },
-  } as unknown as Razorpay;
-
-  const app = createApp({
-    supabaseClient: mock as unknown as SupabaseClient,
-    razorpayClient: mockRazorpay,
-  });
-  const server = app.listen(0);
-  const addr = server.address();
-  assert.ok(addr && typeof addr === 'object');
-  const base = `http://127.0.0.1:${addr.port}`;
-
-  try {
-    const orderRes = await fetch(`${base}/api/payment/create-order`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ squadId: 'sq-hold' }),
-    });
-    assert.equal(orderRes.status, 200);
-    const sqRow = mock.tables.squads[0];
-    const expiryMs = new Date(String(sqRow.expires_at)).getTime();
-    assert.ok(expiryMs >= Date.now() + 23 * 60 * 60 * 1000, 'expires_at should include ~24h grace period');
-
-    // Simulate hold expiring again before delayed verify arrives
-    sqRow.expires_at = past;
-
-    const paymentId = 'pay_delayed_ok_1';
-    const sig = crypto
-      .createHmac('sha256', process.env.RAZORPAY_KEY_SECRET)
-      .update(`order_test_grace_1|${paymentId}`)
-      .digest('hex');
-
-    const verifyRes = await fetch(`${base}/api/payment/verify`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        razorpay_order_id: 'order_test_grace_1',
-        razorpay_payment_id: paymentId,
-        razorpay_signature: sig,
-      }),
-    });
-    assert.equal(verifyRes.status, 200);
-    const verifyJson = (await verifyRes.json()) as { verified: boolean; squad: { status: string; squadCode: string } };
-    assert.equal(verifyJson.verified, true);
-    assert.equal(verifyJson.squad.status, 'confirmed');
-    assert.ok(verifyJson.squad.squadCode.startsWith('RGN-'));
-  } finally {
-    server.close();
-  }
-});
-
-test('SEC-02.4 & 02.5: missing squad during verify or webhook records orphan_payments idempotently', async () => {
-  process.env.RAZORPAY_KEY_ID = 'rzp_test_local';
-  process.env.RAZORPAY_KEY_SECRET = 'secret_test_123456';
-  process.env.RAZORPAY_WEBHOOK_SECRET = 'webhook_secret_123456';
-
+test('SEC-02.2 & 02.3: register grants 48h unpaid hold with RGN code and submit-utr extends hold to 30 days under review', async () => {
   const mock = createMockSupabase();
   const app = createApp({
     supabaseClient: mock as unknown as SupabaseClient,
-    razorpayClient: null,
   });
   const server = app.listen(0);
   const addr = server.address();
@@ -443,73 +356,83 @@ test('SEC-02.4 & 02.5: missing squad during verify or webhook records orphan_pay
   const base = `http://127.0.0.1:${addr.port}`;
 
   try {
-    // 1. Checkout verify where order/squad row is missing
-    const orderId = 'order_missing_999';
-    const payId = 'pay_orphan_checkout_999';
-    const sig = crypto
-      .createHmac('sha256', process.env.RAZORPAY_KEY_SECRET)
-      .update(`${orderId}|${payId}`)
-      .digest('hex');
-
-    const verifyRes = await fetch(`${base}/api/payment/verify`, {
+    const regRes = await fetch(`${base}/api/register`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        razorpay_order_id: orderId,
-        razorpay_payment_id: payId,
-        razorpay_signature: sig,
+        squad_name: 'Hold Squad',
+        captain_name: 'Captain Hold',
+        captain_phone: '9000000100',
+        captain_whatsapp: '9000000100',
+        captain_email: 'hold@example.com',
+        consent: true,
+        players: [
+          { name: 'Player One', mobile: '9000000101', email: 'p1@example.com', role: 'player' },
+          { name: 'Player Two', mobile: '9000000102', email: 'p2@example.com', role: 'player' },
+          { name: 'Player Three', mobile: '9000000103', email: 'p3@example.com', role: 'player' },
+          { name: 'Player Four', mobile: '9000000104', email: 'p4@example.com', role: 'player' },
+        ],
       }),
     });
-    assert.equal(verifyRes.status, 202);
-    const verifyJson = (await verifyRes.json()) as { verified: boolean; orphanRecorded: boolean };
-    assert.equal(verifyJson.verified, true);
-    assert.equal(verifyJson.orphanRecorded, true);
-    assert.equal(mock.tables.orphan_payments.length, 1);
-    const firstOrphan = mock.tables.orphan_payments[0] as unknown as MockOrphanPayment;
-    assert.equal(firstOrphan.razorpay_payment_id, payId);
-    assert.equal(firstOrphan.source, 'checkout');
+    assert.equal(regRes.status, 201);
+    const regJson = (await regRes.json()) as {
+      squadId: string;
+      squadCode: string;
+      registrationToken: string;
+      paymentMode: string;
+    };
+    assert.ok(regJson.squadCode.startsWith('RGN-'));
+    assert.equal(regJson.paymentMode, 'upi_qr');
 
-    // 2. Payment Page webhook where matched squad code RGN-G4NE9 does not exist (and replay is idempotent)
-    const hookBody = JSON.stringify({
-      event: 'payment.captured',
-      payload: {
-        payment: {
-          entity: {
-            id: 'pay_orphan_pp_777',
-            amount: 14900,
-            email: 'captain@example.com',
-            contact: '9876543210',
-            notes: { squad_code: 'RGN-G4NE9' },
-          },
-        },
-      },
+    // Note: createMockSupabase returns non-UUID ids in insert (`squads-1`), so update sq.id to a valid UUID or accept UUID from createMock
+    const sqRow = mock.tables.squads[0];
+    const validUuid = '11111111-1111-4111-8111-111111111101';
+    sqRow.id = validUuid;
+    for (const p of mock.tables.players) p.squad_id = validUuid;
+
+    const expiry48hMs = new Date(String(sqRow.expires_at)).getTime();
+    assert.ok(expiry48hMs >= Date.now() + 47 * 60 * 60 * 1000, 'expires_at should hold for ~48h');
+
+    // Re-issue or register/resume with UUID so token matches UUID
+    const resumeRes = await fetch(`${base}/api/register`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        squad_name: 'Hold Squad',
+        captain_name: 'Captain Hold',
+        captain_phone: '9000000100',
+        captain_whatsapp: '9000000100',
+        captain_email: 'hold@example.com',
+        consent: true,
+        players: [
+          { name: 'Player One', mobile: '9000000101', email: 'p1@example.com', role: 'player' },
+          { name: 'Player Two', mobile: '9000000102', email: 'p2@example.com', role: 'player' },
+          { name: 'Player Three', mobile: '9000000103', email: 'p3@example.com', role: 'player' },
+          { name: 'Player Four', mobile: '9000000104', email: 'p4@example.com', role: 'player' },
+        ],
+      }),
     });
-    const hookSig = crypto
-      .createHmac('sha256', process.env.RAZORPAY_WEBHOOK_SECRET)
-      .update(hookBody)
-      .digest('hex');
+    assert.equal(resumeRes.status, 201);
+    const resumeJson = (await resumeRes.json()) as { squadId: string; registrationToken: string };
 
-    for (let attempt = 0; attempt < 2; attempt++) {
-      const hookRes = await fetch(`${base}/api/payment/webhook`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'x-razorpay-signature': hookSig,
-        },
-        body: hookBody,
-      });
-      assert.equal(hookRes.status, 200);
-      const hookJson = (await hookRes.json()) as { received: boolean; orphanRecorded?: boolean };
-      assert.equal(hookJson.received, true);
-      assert.equal(hookJson.orphanRecorded, true);
-    }
+    const submitRes = await fetch(`${base}/api/payment/submit-utr`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        squadId: resumeJson.squadId,
+        registrationToken: resumeJson.registrationToken,
+        utr: '4123 4567 8999',
+        payerNote: 'Captain UPI',
+      }),
+    });
+    assert.equal(submitRes.status, 201);
+    assert.equal(sqRow.manual_payment_status, 'under_review');
+    const reviewExpiryMs = new Date(String(sqRow.expires_at)).getTime();
+    assert.ok(reviewExpiryMs >= Date.now() + 29 * 24 * 60 * 60 * 1000, 'under_review extends hold to ~30 days');
 
-    assert.equal(mock.tables.orphan_payments.length, 2);
-    const ppOrphan = mock.tables.orphan_payments[1] as unknown as MockOrphanPayment;
-    assert.equal(ppOrphan.razorpay_payment_id, 'pay_orphan_pp_777');
-    assert.equal(ppOrphan.squad_code, 'RGN-G4NE9');
-    assert.equal(ppOrphan.source, 'payment_page');
-    assert.equal(ppOrphan.reason, 'squad_missing');
+    // Simulate cleanup attempt: under_review + submitted payment must NEVER be auto-deleted
+    await cleanupExpiredPendingSquads(mock as unknown as SupabaseClient);
+    assert.equal(mock.tables.squads.length, 1);
   } finally {
     server.close();
   }

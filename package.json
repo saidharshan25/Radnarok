@@ -26,7 +26,6 @@
     "lucide-react": "^0.475.0",
     "multer": "^2.5.0",
     "qrcode": "^1.5.4",
-    "razorpay": "^2.9.6",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
     "react-router-dom": "^7.2.0",

@@ -1,6 +1,5 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import crypto from 'node:crypto';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { createApp } from '../app.js';
 
@@ -63,54 +62,22 @@ function createSec0708MockSupabase(opts?: { failHealth?: boolean }) {
   };
 }
 
-test('SEC-07: webhook logs redact PII and /api/health + admin routes omit raw error.message', async () => {
-  process.env.RAZORPAY_WEBHOOK_SECRET = 'webhook_secret_123456';
+test('SEC-07: removed webhook returns 404 JSON and /api/health + admin routes omit raw error.message', async () => {
   const mock = createSec0708MockSupabase({ failHealth: true });
-  const app = createApp({ supabaseClient: mock as unknown as SupabaseClient, razorpayClient: null });
+  const app = createApp({ supabaseClient: mock as unknown as SupabaseClient });
   const server = app.listen(0);
   const addr = server.address();
   assert.ok(addr && typeof addr === 'object');
   const base = `http://127.0.0.1:${addr.port}`;
 
-  const loggedStrings: string[] = [];
-  const origLog = console.log;
-  const origErr = console.error;
-  console.log = (...args: unknown[]) => { loggedStrings.push(args.map((a) => JSON.stringify(a)).join(' ')); };
-  console.error = (...args: unknown[]) => { loggedStrings.push(args.map((a) => JSON.stringify(a)).join(' ')); };
-
   try {
-    // 1. Webhook PII should never be logged
-    const body = JSON.stringify({
-      event: 'payment.captured',
-      payload: {
-        payment: {
-          entity: {
-            id: 'pay_log_test_1',
-            amount: 14900,
-            email: 'sensitive.payer@example.com',
-            contact: '9876501234',
-            notes: { secretNote: 'private-upi-vpa@okaxis' },
-          },
-        },
-      },
-    });
-    const sig = crypto
-      .createHmac('sha256', process.env.RAZORPAY_WEBHOOK_SECRET)
-      .update(body)
-      .digest('hex');
-
+    // 1. Removed Razorpay webhook returns 404 JSON
     const hookRes = await fetch(`${base}/api/payment/webhook`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'x-razorpay-signature': sig },
-      body,
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ event: 'payment.captured' }),
     });
-    assert.equal(hookRes.status, 200);
-
-    const combinedLogs = loggedStrings.join('\n');
-    assert.equal(combinedLogs.includes('sensitive.payer@example.com'), false);
-    assert.equal(combinedLogs.includes('9876501234'), false);
-    assert.equal(combinedLogs.includes('private-upi-vpa@okaxis'), false);
-    assert.equal(combinedLogs.includes('pay_log_test_1'), true);
+    assert.equal(hookRes.status, 404);
 
     // 2. /api/health never returns raw DB error strings
     const healthRes = await fetch(`${base}/api/health`);
@@ -128,15 +95,13 @@ test('SEC-07: webhook logs redact PII and /api/health + admin routes omit raw er
     assert.equal(overviewJson.error.includes('internal_secret'), false);
     assert.equal(overviewJson.error, 'Failed to load admin overview.');
   } finally {
-    console.log = origLog;
-    console.error = origErr;
     server.close();
   }
 });
 
 test('SEC-08: captain-auth returns identical 403 response for unknown code, invalid code, and mismatched email', async () => {
   const mock = createSec0708MockSupabase();
-  const app = createApp({ supabaseClient: mock as unknown as SupabaseClient, razorpayClient: null });
+  const app = createApp({ supabaseClient: mock as unknown as SupabaseClient });
   const server = app.listen(0);
   const addr = server.address();
   assert.ok(addr && typeof addr === 'object');
