@@ -32,6 +32,7 @@ import {
 } from '../lib/api';
 import { haptic } from '../lib/haptics';
 import { EMAIL_RE, normalizeIndianMobile } from '../lib/playerContact';
+import { saveSquadSession } from '../lib/squadSession';
 
 interface AvailabilityState {
   loading: boolean;
@@ -705,6 +706,9 @@ export function RegisterPage() {
       setCreatedSquadId(regData.squadId);
       setCreatedSquadCode(regData.squadCode);
       setRegistrationToken(regData.registrationToken);
+      // Remember this squad for the "My Squad" captain login so the captain can
+      // return to their roster, entry pass and fixtures without retyping details.
+      saveSquadSession({ squadCode: regData.squadCode, phone: captainPhone });
       return true;
     } catch (err) {
       if (err instanceof ApiError && err.status === 401) {

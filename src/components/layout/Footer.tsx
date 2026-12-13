@@ -89,7 +89,7 @@ export function Footer() {
                   to="/status"
                   className="inline-flex min-h-[44px] items-center text-zinc-400 transition-colors hover:text-white"
                 >
-                  Check squad status
+                  My squad &amp; fixtures
                 </Link>
               </li>
               <li>

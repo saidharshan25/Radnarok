@@ -7,11 +7,11 @@ import { NeonButton } from '../ui/NeonButton';
 const NAV_ITEMS = [
   { label: 'Home', to: '/' },
   { label: 'Tournament', to: '/tournament' },
+  { label: 'My Squad', to: '/status' },
   { label: 'Leaderboard', to: '/leaderboard' },
   { label: 'Live', to: '/live' },
   { label: 'Rules', to: '/rules' },
   { label: 'About', to: '/about' },
-  { label: 'Check squad status', to: '/status' },
 ];
 
 export function Navbar() {
@@ -101,8 +101,8 @@ export function Navbar() {
           </Link>
 
           {/* Desktop navigation */}
-          <nav className="hidden items-center gap-6 lg:flex" aria-label="Main navigation">
-            {NAV_ITEMS.slice(0, 6).map((item) => (
+          <nav className="hidden items-center gap-5 lg:flex" aria-label="Main navigation">
+            {NAV_ITEMS.map((item) => (
               <NavLink
                 key={item.to}
                 to={item.to}
