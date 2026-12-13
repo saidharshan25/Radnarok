@@ -241,6 +241,17 @@ test('SEC-05: verify-players & register enforce mobile rules, active-squad dupli
         manual_payment_claimed_at: null,
         manual_payment_status: 'none',
       },
+      {
+        id: 'sq-rejected',
+        squad_code: 'RGN-REJ01',
+        squad_name: 'Rejected Payment Squad',
+        captain_phone: '9000000088',
+        captain_email: 'rejected@example.com',
+        status: 'pending_payment',
+        expires_at: future,
+        manual_payment_claimed_at: null,
+        manual_payment_status: 'rejected',
+      },
     ],
     players: [
       { id: 'p-conf-1', squad_id: 'sq-confirmed', player_name: 'Conf One', player_phone: '9876543210', player_email: 'c1@example.com', role: 'player' },
@@ -250,6 +261,7 @@ test('SEC-05: verify-players & register enforce mobile rules, active-squad dupli
       { id: 'p-res-2', squad_id: 'sq-resume', player_name: 'Res Two', player_phone: '9888888802', player_email: 'r2@example.com', role: 'player' },
       { id: 'p-res-3', squad_id: 'sq-resume', player_name: 'Res Three', player_phone: '9888888803', player_email: 'r3@example.com', role: 'player' },
       { id: 'p-res-4', squad_id: 'sq-resume', player_name: 'Res Four', player_phone: '9888888804', player_email: 'r4@example.com', role: 'player' },
+      { id: 'p-rej-1', squad_id: 'sq-rejected', player_name: 'Rej One', player_phone: '9000000081', player_email: 'rj1@example.com', role: 'player' },
     ],
     payments: [
       {
@@ -260,6 +272,16 @@ test('SEC-05: verify-players & register enforce mobile rules, active-squad dupli
         payer_note: 'secret-payer-upi@okaxis',
         amount: 14900,
         status: 'submitted',
+      },
+      {
+        id: 'pay-rej-1',
+        squad_id: 'sq-rejected',
+        payment_method: 'upi_qr',
+        utr: '412345678999',
+        payer_note: 'rejected-payer@okaxis',
+        amount: 14900,
+        status: 'rejected',
+        reject_reason: 'Amount ₹100 received instead of ₹149',
       },
     ],
   });
@@ -513,6 +535,37 @@ test('SEC-05: verify-players & register enforce mobile rules, active-squad dupli
     };
     assert.equal(lookupExpiredJson.holdExpired, true);
     assert.equal(lookupExpiredJson.registrationToken, undefined);
+
+    // Rejected active squad -> returns 200 with rejectReason, holdExpired: false, registrationToken (never utr/payer_note)
+    const lookupRejected = await fetch(`${base}/api/status/lookup`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ squadCode: 'RGN-REJ01', phone: '9000000088' }),
+    });
+    assert.equal(lookupRejected.status, 200);
+    const lookupRejText = await lookupRejected.text();
+    assert.equal(lookupRejText.includes('412345678999'), false);
+    assert.equal(lookupRejText.includes('rejected-payer@okaxis'), false);
+    const lookupRejJson = JSON.parse(lookupRejText) as {
+      holdExpired?: boolean;
+      manualPaymentStatus?: string;
+      rejectReason?: string | null;
+      registrationToken?: string;
+    };
+    assert.equal(lookupRejJson.holdExpired, false);
+    assert.equal(lookupRejJson.manualPaymentStatus, 'rejected');
+    assert.equal(lookupRejJson.rejectReason, 'Amount ₹100 received instead of ₹149');
+    assert.ok(lookupRejJson.registrationToken);
+
+    // Wrong phone on existing code returns identical 404 body as missing code (enumeration check)
+    const lookupWrongPhone = await fetch(`${base}/api/status/lookup`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ squadCode: 'RGN-REJ01', phone: '9999999999' }),
+    });
+    assert.equal(lookupWrongPhone.status, 404);
+    const lookupWrongJson = await lookupWrongPhone.json();
+    assert.deepEqual(lookupWrongJson, lookupDeletedJson);
   } finally {
     server.close();
   }

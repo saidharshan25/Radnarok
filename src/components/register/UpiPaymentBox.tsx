@@ -301,21 +301,25 @@ export function UpiPaymentBox({
                   className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl border border-[#FFE600]/45 bg-[#FFE600]/15 px-4 py-2 text-xs font-bold text-[#FFE600] transition-colors hover:bg-[#FFE600]/25"
                 >
                   <Copy className="h-4 w-4 shrink-0" />
-                  <span>{copiedUpi ? 'Copied UPI ID!' : `Copy UPI ID: ${UPI_ID}`}</span>
+                  <span>{copiedUpi ? 'Copied UPI ID!' : 'Copy UPI ID'}</span>
                 </button>
+
+                <span className="inline-flex min-h-[44px] items-center rounded-xl border border-white/10 bg-[#08090C]/70 px-3 py-2 font-mono text-xs text-zinc-200">
+                  {UPI_ID}
+                </span>
 
                 <div className="inline-flex min-h-[44px] items-center justify-between gap-2 rounded-xl border border-white/15 bg-[#08090C]/70 px-3.5 py-2 text-xs text-zinc-200">
                   <span>
-                    Remarks / Note:{' '}
+                    Payment remark:{' '}
                     <code className="font-mono font-bold text-[#FFE600]">{squadCode}</code>
                   </span>
                   <button
                     type="button"
                     onClick={() => void handleCopy(squadCode, 'code')}
-                    className="inline-flex items-center gap-1 rounded-md border border-white/15 bg-white/[0.06] px-2 py-1 text-[11px] font-medium text-white hover:bg-white/[0.12]"
+                    className="inline-flex items-center gap-1 rounded-md border border-white/15 bg-white/[0.06] px-2.5 py-1 text-[11px] font-medium text-white hover:bg-white/[0.12]"
                   >
                     <Copy className="h-3 w-3" />
-                    {copiedCode ? 'Copied' : 'Copy'}
+                    {copiedCode ? 'Copied!' : 'Copy code'}
                   </button>
                 </div>
               </div>

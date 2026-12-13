@@ -6,6 +6,7 @@
 begin;
 
 delete from public.matches where is_test = true;
+delete from public.orphan_payments where is_test = true;
 delete from public.payments where is_test = true;
 delete from public.players where is_test = true;
 delete from public.squads where is_test = true;

@@ -66,9 +66,14 @@ test('SEC-09: checkVercelPlaceholder flags RENDER_URL and passes once replaced',
   }
 });
 
-test('SEC-09: isValidUpiId & checkUpiPlaceholder reject placeholder/malformed UPI IDs and accept valid name@handle VPAs', () => {
+test('SEC-09: isValidUpiId & checkUpiPlaceholder reject placeholder/missing/malformed UPI IDs and accept valid name@handle VPAs', () => {
   assert.equal(isValidUpiId('YOUR-UPI-ID@bank'), false);
+  assert.equal(isValidUpiId(' your-upi-id@bank '), false);
+  assert.equal(isValidUpiId(''), false);
+  assert.equal(isValidUpiId(null), false);
+  assert.equal(isValidUpiId(undefined), false);
   assert.equal(isValidUpiId('invalid-without-at'), false);
+  assert.equal(isValidUpiId('bad handle@bank'), false);
   assert.equal(isValidUpiId('a@b'), false);
   assert.equal(isValidUpiId('velom.visuals@okicici'), true);
   assert.equal(isValidUpiId('9952995466@ybl'), true);
@@ -76,6 +81,8 @@ test('SEC-09: isValidUpiId & checkUpiPlaceholder reject placeholder/malformed UP
   const realUpiCheck = checkUpiPlaceholder(process.cwd());
   assert.equal(realUpiCheck.ok, false);
   assert.ok(realUpiCheck.message?.includes('UPI_ID'));
+  assert.equal(checkUpiPlaceholder(process.cwd(), 'YOUR-UPI-ID@bank').ok, false);
+  assert.equal(checkUpiPlaceholder(process.cwd(), 'velomvisuals@okaxis').ok, true);
 
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ragnarok-upi-'));
   try {
@@ -84,24 +91,24 @@ test('SEC-09: isValidUpiId & checkUpiPlaceholder reject placeholder/malformed UP
       path.join(tmpDir, 'src', 'config', 'event.ts'),
       "export const UPI_ID = 'velomvisuals@okaxis';\n"
     );
-    assert.equal(checkUpiPlaceholder(tmpDir).ok, true);
+    assert.equal(checkUpiPlaceholder(tmpDir, undefined).ok, true);
 
     fs.writeFileSync(
       path.join(tmpDir, 'src', 'config', 'event.ts'),
       "export const UPI_ID = 'not-a-upi-id';\n"
     );
-    assert.equal(checkUpiPlaceholder(tmpDir).ok, false);
+    assert.equal(checkUpiPlaceholder(tmpDir, undefined).ok, false);
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
 });
 
-test('SEC-09: vite build fails loudly on STRICT_DEPLOY_CHECK=1 / VERCEL=1 while RENDER_URL or UPI_ID placeholder remains', async () => {
+test('SEC-09: vite build fails loudly on STRICT_DEPLOY_CHECK=1 UPI_ID=YOUR-UPI-ID@bank and VERCEL=1', async () => {
   await assert.rejects(
     async () => {
       await execFileAsync(process.execPath, ['node_modules/vite/bin/vite.js', 'build'], {
         cwd: process.cwd(),
-        env: { ...process.env, STRICT_DEPLOY_CHECK: '1' },
+        env: { ...process.env, STRICT_DEPLOY_CHECK: '1', UPI_ID: 'YOUR-UPI-ID@bank' },
       });
     },
     (err: { stderr?: string; message?: string }) => {
@@ -113,4 +120,27 @@ test('SEC-09: vite build fails loudly on STRICT_DEPLOY_CHECK=1 / VERCEL=1 while 
       );
     }
   );
+});
+
+test('SEC-09: production startup stops with non-zero exit when UPI_ID is placeholder/invalid, and succeeds when valid', async () => {
+  const bootSnippet = "import { createApp } from './server/app.js'; createApp({ supabaseClient: null });";
+
+  await assert.rejects(
+    async () => {
+      await execFileAsync(process.execPath, ['--import', 'tsx', '-e', bootSnippet], {
+        cwd: process.cwd(),
+        env: { ...process.env, NODE_ENV: 'production', UPI_ID: 'YOUR-UPI-ID@bank' },
+      });
+    },
+    (err: { code?: number; stderr?: string; message?: string }) => {
+      const output = `${err.stderr ?? ''}\n${err.message ?? ''}`;
+      return err.code === 1 && output.includes('DEPLOY CONFIG ERROR') && output.includes('UPI_ID');
+    }
+  );
+
+  const okRes = await execFileAsync(process.execPath, ['--import', 'tsx', '-e', bootSnippet], {
+    cwd: process.cwd(),
+    env: { ...process.env, NODE_ENV: 'production', UPI_ID: 'velomvisuals@okaxis' },
+  });
+  assert.ok(okRes);
 });

@@ -5,8 +5,9 @@
  * SAFETY GUARD:
  * - Never run against your live production site or live tournament database.
  * - Requires E2E_CONFIRM_TEST_PROJECT=1 and refuses production hostnames.
- * - Marks all synthetic squads is_test = true and deletes all created test rows
- *   (and any provisioned test Auth users) in a finally cleanup block.
+ * - Uses fake data marked is_test = true across squads, players, and payments.
+ * - Tracks every created record ID and deletes only those recorded IDs (and any
+ *   test Auth user provisioned during the run) inside the finally cleanup block.
  */
 
 import assert from 'node:assert/strict';
@@ -15,6 +16,17 @@ import fs from 'node:fs';
 import path from 'node:path';
 import process from 'node:process';
 import { createClient } from '@supabase/supabase-js';
+
+/**
+ * Add any live production frontend, backend, or Supabase hostnames here so this
+ * script refuses to run against production even if credentials are loaded.
+ */
+const PRODUCTION_HOSTS = [
+  'ragnarok.velomvisuals.com',
+  'www.ragnarok.velomvisuals.com',
+  'ragnarok-api.onrender.com',
+  'cxtveavneuoylmvyqtpw.supabase.co',
+];
 
 function loadEnvFileIfPresent(filePath) {
   if (!fs.existsSync(filePath)) return;
@@ -47,6 +59,21 @@ function requireEnv(name) {
     throw new Error(`Missing required environment variable: ${name}`);
   }
   return val;
+}
+
+function assertNotProductionUrl(rawUrl, label) {
+  let parsed;
+  try {
+    parsed = new URL(rawUrl);
+  } catch {
+    throw new Error(`Invalid URL for ${label}: ${rawUrl}`);
+  }
+  const host = parsed.hostname.toLowerCase();
+  if (PRODUCTION_HOSTS.some((prodHost) => host === prodHost.toLowerCase())) {
+    throw new Error(
+      `Refusing to run: ${label} hostname "${host}" is in PRODUCTION_HOSTS.`
+    );
+  }
 }
 
 function randomDigits(len) {
@@ -83,11 +110,6 @@ async function main() {
   }
 
   const apiBase = requireEnv('E2E_API_URL').replace(/\/+$/, '');
-  const apiUrlObj = new URL(apiBase);
-  if (apiUrlObj.hostname === 'ragnarok.velomvisuals.com') {
-    throw new Error('Refusing to run E2E test against production hostname.');
-  }
-
   const supabaseUrl = requireEnv('SUPABASE_URL').replace(/\/+$/, '');
   const serviceRoleKey = requireEnv('SUPABASE_SERVICE_ROLE_KEY');
   const anonKey = (
@@ -102,13 +124,30 @@ async function main() {
   const adminEmail = requireEnv('E2E_ADMIN_EMAIL').toLowerCase();
   const adminPassword = requireEnv('E2E_ADMIN_PASSWORD');
 
+  assertNotProductionUrl(apiBase, 'E2E_API_URL');
+  assertNotProductionUrl(supabaseUrl, 'SUPABASE_URL');
+
   const supabase = createClient(supabaseUrl, serviceRoleKey, {
     auth: { persistSession: false, autoRefreshToken: false },
   });
 
   const runSuffix = randomDigits(6);
   const createdSquadIds = [];
+  const createdPlayerIds = [];
+  const createdPaymentIds = [];
+  const createdAuthUserIds = [];
   const testEmails = new Set();
+
+  const markPlayersTest = async (squadId) => {
+    const { data: rows } = await supabase
+      .from('players')
+      .update({ is_test: true })
+      .eq('squad_id', squadId)
+      .select('id');
+    for (const r of rows ?? []) {
+      if (r.id) createdPlayerIds.push(r.id);
+    }
+  };
 
   try {
     console.log(`Starting real-Supabase UPI E2E check against ${apiBase} (run ${runSuffix})...`);
@@ -131,7 +170,7 @@ async function main() {
     );
     const adminJwt = authJson.access_token;
 
-    // 1. Register Squad A (with fake test contacts & consent)
+    // 1. Register Squad A (fake test data)
     const sqACapEmail = `e2e-cap-a-${runSuffix}@example.com`;
     testEmails.add(sqACapEmail);
     const sqACapPhone = `9000${runSuffix.slice(0, 6)}`;
@@ -158,6 +197,7 @@ async function main() {
     assert.ok(regA.json?.squadCode?.startsWith('RGN-'));
     createdSquadIds.push(regA.json.squadId);
     await supabase.from('squads').update({ is_test: true }).eq('id', regA.json.squadId);
+    await markPlayersTest(regA.json.squadId);
 
     // 2. Submit UTR for Squad A
     const utrA = `99${randomDigits(10)}`;
@@ -172,8 +212,10 @@ async function main() {
     });
     assert.equal(subA.status, 201, `Submit UTR A failed: ${JSON.stringify(subA.json)}`);
     assert.equal(subA.json?.manualPaymentStatus, 'under_review');
+    createdPaymentIds.push(subA.json.paymentId);
+    await supabase.from('payments').update({ is_test: true }).eq('id', subA.json.paymentId);
 
-    // 3. Register Squad B & test duplicate UTR rejection
+    // 3. Register Squad B & test duplicate UTR rejection (409)
     const sqBCapEmail = `e2e-cap-b-${runSuffix}@example.com`;
     testEmails.add(sqBCapEmail);
     const sqBCapPhone = `9004${runSuffix.slice(0, 6)}`;
@@ -199,6 +241,7 @@ async function main() {
     assert.equal(regB.status, 201, `Register B failed: ${JSON.stringify(regB.json)}`);
     createdSquadIds.push(regB.json.squadId);
     await supabase.from('squads').update({ is_test: true }).eq('id', regB.json.squadId);
+    await markPlayersTest(regB.json.squadId);
 
     const dupUtr = await apiJson(apiBase, '/api/payment/submit-utr', {
       method: 'POST',
@@ -222,6 +265,8 @@ async function main() {
       }),
     });
     assert.equal(subB.status, 201);
+    createdPaymentIds.push(subB.json.paymentId);
+    await supabase.from('payments').update({ is_test: true }).eq('id', subB.json.paymentId);
 
     // 4. Admin lists pending payments & sees both A and B
     const adminHeaders = { Authorization: `Bearer ${adminJwt}` };
@@ -243,6 +288,9 @@ async function main() {
     );
     assert.equal(confirmA.status, 200, `Confirm A failed: ${JSON.stringify(confirmA.json)}`);
     assert.equal(confirmA.json?.squad?.status, 'confirmed');
+    if (confirmA.json?.squad?.captain_auth_user_id) {
+      createdAuthUserIds.push(confirmA.json.squad.captain_auth_user_id);
+    }
 
     // 6. Admin rejects Squad B with reason -> lookup shows reason -> resubmit succeeds
     const rejectB = await apiJson(
@@ -275,28 +323,62 @@ async function main() {
       }),
     });
     assert.equal(resubB.status, 201);
+    createdPaymentIds.push(resubB.json.paymentId);
+    await supabase.from('payments').update({ is_test: true }).eq('id', resubB.json.paymentId);
 
     console.log('Real-Supabase UPI E2E passed all checks!');
   } finally {
+    const deleted = {
+      orphan_payments: [],
+      payments: [],
+      players: [],
+      squads: [],
+      auth_users: [],
+    };
+
     if (createdSquadIds.length > 0) {
-      await supabase.from('orphan_payments').delete().in('squad_id', createdSquadIds);
-      await supabase.from('payments').delete().in('squad_id', createdSquadIds);
-      await supabase.from('players').delete().in('squad_id', createdSquadIds);
+      const { data: orphanRows } = await supabase
+        .from('orphan_payments')
+        .select('id')
+        .in('squad_id', createdSquadIds);
+      const orphanIds = (orphanRows ?? []).map((r) => r.id).filter(Boolean);
+      if (orphanIds.length > 0) {
+        await supabase.from('orphan_payments').delete().in('id', orphanIds);
+        deleted.orphan_payments = orphanIds;
+      }
+
+      if (createdPaymentIds.length > 0) {
+        await supabase.from('payments').delete().in('id', createdPaymentIds);
+        deleted.payments = [...createdPaymentIds];
+      }
+
+      if (createdPlayerIds.length > 0) {
+        await supabase.from('players').delete().in('id', createdPlayerIds);
+        deleted.players = [...createdPlayerIds];
+      }
+
       await supabase.from('squads').delete().in('id', createdSquadIds);
+      deleted.squads = [...createdSquadIds];
     }
 
-    // Remove any Auth users auto-provisioned for synthetic test captains
+    // Remove any Auth users provisioned during this test run (by tracked ID or matching test email)
     try {
+      const targetUserIds = new Set(createdAuthUserIds);
       const { data: usersData } = await supabase.auth.admin.listUsers({ page: 1, perPage: 1000 });
       for (const u of usersData?.users ?? []) {
         if (u.email && testEmails.has(u.email.toLowerCase())) {
-          await supabase.auth.admin.deleteUser(u.id);
+          targetUserIds.add(u.id);
         }
       }
-    } catch {
-      // Best-effort cleanup
+      for (const uid of targetUserIds) {
+        await supabase.auth.admin.deleteUser(uid);
+        deleted.auth_users.push(uid);
+      }
+    } catch (cleanupAuthErr) {
+      console.warn('Auth user cleanup warning:', cleanupAuthErr);
     }
-    console.log('Cleaned up all E2E test rows.');
+
+    console.log('E2E cleanup complete. Deleted IDs:', JSON.stringify(deleted, null, 2));
   }
 }
 

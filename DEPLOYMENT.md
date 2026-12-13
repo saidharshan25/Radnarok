@@ -186,7 +186,14 @@ If you only need a temporary preview without Render:
 - [ ] **Mobile & Lighthouse**: Open `https://ragnarok.velomvisuals.com` on a real phone (via Instagram/WhatsApp link preview test too) and run Chrome Lighthouse Mobile (target 90+ Performance, Accessibility, Best Practices, SEO).
 
 ### Optional Real-Supabase Staging E2E Script (`scripts/e2e-real.mjs`)
-To verify the full registration, UTR submission, duplicate-UTR rejection, admin confirmation, admin rejection + resubmission, and cleanup flows against a **staging / non-production Supabase project** using a **TEST admin account**:
+- **Purpose**: End-to-end smoke check (`register` -> `submit-utr` -> duplicate `409` UTR -> admin confirm -> admin reject + UTR resubmission) against a real **staging / non-production** Supabase project using a **TEST admin account**. Never run automatically by CI or build scripts.
+- **Required env vars**:
+  - `E2E_CONFIRM_TEST_PROJECT=1` (safety gate; script exits immediately if unset or not `'1'`)
+  - `E2E_API_URL` (staging/local API base URL, e.g. `http://127.0.0.1:3001`)
+  - `E2E_ADMIN_EMAIL` & `E2E_ADMIN_PASSWORD` (dedicated test admin in Supabase Auth with `app_metadata.role = 'admin'`)
+  - `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, and `SUPABASE_PUBLISHABLE_KEY` (or `VITE_SUPABASE_PUBLISHABLE_KEY`)
+- **Production refusal guard**: Before sending any request, the script checks both `E2E_API_URL` and `SUPABASE_URL` hostnames against the extensible `PRODUCTION_HOSTS` list inside `scripts/e2e-real.mjs` and exits with an error if either matches a production host.
+- **Test data & cleanup**: Creates fake records marked `is_test = true`, tracks every created row ID (`squads`, `players`, `payments`, `orphan_payments`, plus any provisioned test Auth user), deletes **only those recorded IDs** in a `finally` block (even if a step fails), and logs the deleted IDs per table.
 
 ```powershell
 $env:E2E_CONFIRM_TEST_PROJECT="1"
@@ -196,5 +203,4 @@ $env:E2E_ADMIN_PASSWORD="<test-admin-password>"
 node scripts/e2e-real.mjs
 ```
 
-- All synthetic squads created by the script are marked `is_test = true`, then deleted (`orphan_payments`, `payments`, `players`, `squads`, and provisioned test Auth users) in a `finally` cleanup block.
 - **Never run `scripts/e2e-real.mjs` against production (`ragnarok.velomvisuals.com` or your live event database).**

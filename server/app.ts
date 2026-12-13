@@ -1061,21 +1061,27 @@ export function checkVercelPlaceholder(rootDir = process.cwd()): {
   return { ok: true };
 }
 
-export function checkUpiPlaceholder(rootDir = process.cwd()): {
+export function checkUpiPlaceholder(
+  rootDir = process.cwd(),
+  envUpiId = process.env.UPI_ID
+): {
   ok: boolean;
   message?: string;
 } {
-  const eventPath = path.resolve(rootDir, 'src', 'config', 'event.ts');
-  if (!fs.existsSync(eventPath)) {
-    return { ok: true };
+  let candidate = envUpiId;
+  if (candidate === undefined) {
+    const eventPath = path.resolve(rootDir, 'src', 'config', 'event.ts');
+    if (!fs.existsSync(eventPath)) {
+      return { ok: true };
+    }
+    const raw = fs.readFileSync(eventPath, 'utf8');
+    const match = raw.match(/export\s+const\s+UPI_ID\s*=\s*['"]([^'"]*)['"]/);
+    candidate = match?.[1] ?? '';
   }
-  const raw = fs.readFileSync(eventPath, 'utf8');
-  const match = raw.match(/export\s+const\s+UPI_ID\s*=\s*['"]([^'"]*)['"]/);
-  const upiId = match?.[1] ?? '';
-  if (!isValidUpiId(upiId)) {
+  if (!isValidUpiId(candidate)) {
     return {
       ok: false,
-      message: `[DEPLOY CONFIG ERROR] UPI_ID in src/config/event.ts is invalid or still placeholder ("${upiId}"). Set UPI_ID to a valid name@handle UPI VPA before deploying.`,
+      message: `[DEPLOY CONFIG ERROR] UPI_ID is invalid or still placeholder ("${candidate}"). Set UPI_ID to a valid name@handle UPI VPA before deploying.`,
     };
   }
   return { ok: true };
@@ -1095,6 +1101,7 @@ export function createApp(deps?: CreateAppDeps) {
     const upiCheck = checkUpiPlaceholder();
     if (!upiCheck.ok && upiCheck.message) {
       console.error(upiCheck.message);
+      process.exit(1);
     }
   }
   const resolveSupabase = (): SupabaseClient | null =>
@@ -1982,7 +1989,7 @@ export function createApp(deps?: CreateAppDeps) {
       if (!squad) {
         res.status(404).json({
           error:
-            'No squad matched that Squad Code and Captain Phone. If your 48-hour unpaid hold expired, please register your squad again.',
+            'Your hold has expired. Register your squad again, or verify your Squad Code and Captain Phone.',
           expiredOrMissing: true,
         });
         return;

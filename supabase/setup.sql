@@ -265,8 +265,12 @@ create table if not exists public.orphan_payments (
   resolved boolean not null default false,
   resolution_note text,
   resolved_at timestamptz,
+  is_test boolean not null default false,
   created_at timestamptz not null default now()
 );
+
+alter table public.orphan_payments
+  add column if not exists is_test boolean not null default false;
 
 do $$
 declare

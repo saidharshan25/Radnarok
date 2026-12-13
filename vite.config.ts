@@ -47,17 +47,20 @@ function verifyVercelConfigPlugin() {
       }
 
       const eventConfigPath = path.resolve(process.cwd(), 'src', 'config', 'event.ts');
-      if (fs.existsSync(eventConfigPath)) {
-        const eventRaw = fs.readFileSync(eventConfigPath, 'utf8');
-        const upiMatch = eventRaw.match(/export\s+const\s+UPI_ID\s*=\s*['"]([^'"]*)['"]/);
-        const upiId = upiMatch?.[1] ?? '';
-        if (!isValidUpiId(upiId)) {
-          const msg = `[DEPLOY CONFIG ERROR] UPI_ID in src/config/event.ts is invalid or still placeholder ("${upiId}"). Set UPI_ID to a valid name@handle UPI VPA before deploying.`;
-          if (strictEnv) {
-            errors.push(msg);
-          } else {
-            console.error(`\n${msg}\n`);
-          }
+      const eventRaw = fs.existsSync(eventConfigPath)
+        ? fs.readFileSync(eventConfigPath, 'utf8')
+        : '';
+      const upiMatch = eventRaw.match(/export\s+const\s+UPI_ID\s*=\s*['"]([^'"]*)['"]/);
+      const extractedUpiId = upiMatch?.[1] ?? '';
+      const upiIdToCheck =
+        process.env.UPI_ID !== undefined ? process.env.UPI_ID : extractedUpiId;
+
+      if (!isValidUpiId(upiIdToCheck)) {
+        const msg = `[DEPLOY CONFIG ERROR] UPI_ID is invalid or still placeholder ("${upiIdToCheck}"). Set UPI_ID to a valid name@handle UPI VPA before deploying.`;
+        if (strictEnv) {
+          errors.push(msg);
+        } else {
+          console.error(`\n${msg}\n`);
         }
       }
 

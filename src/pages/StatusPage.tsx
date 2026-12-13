@@ -305,7 +305,7 @@ export function StatusPage() {
 
               <p className="text-sm leading-relaxed text-zinc-300">
                 {result.holdExpired
-                  ? 'Your 48-hour unpaid hold has expired and your temporary slot reservation was released. Please register your squad again.'
+                  ? 'Your hold has expired. Register your squad again'
                   : result.status === 'pending_payment' &&
                       result.manualPaymentStatus === 'under_review'
                     ? 'Confirmation can take a few hours. You will see your entry pass on the status page once confirmed.'
@@ -318,7 +318,7 @@ export function StatusPage() {
               {result.holdExpired && (
                 <div>
                   <NeonButton to="/register" variant="primary" size="md">
-                    Register squad again
+                    Register your squad again
                   </NeonButton>
                 </div>
               )}
