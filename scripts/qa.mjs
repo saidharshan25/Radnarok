@@ -248,7 +248,7 @@ async function runBrowser(name, launcher) {
   const blocked = await page.evaluate(() => ({
     heading: document.querySelector('h1')?.textContent?.trim() ?? '',
     retry: [...document.querySelectorAll('button')].some((b) => /retry availability/i.test(b.textContent || '')),
-    payButton: [...document.querySelectorAll('button')].some((b) => /razorpay/i.test(b.textContent || '')),
+    payButton: [...document.querySelectorAll('button, a')].some((b) => /pay with upi|i have paid/i.test(b.textContent || '')),
   }));
   check(name, 'offline availability locks registration', /confirm slot availability/i.test(blocked.heading), blocked);
   check(name, 'offline availability offers retry', blocked.retry, blocked);
@@ -267,7 +267,7 @@ async function runBrowser(name, launcher) {
   const closed = await page.evaluate(() => ({
     heading: document.querySelector('h1')?.textContent?.trim() ?? '',
     text: document.body.innerText.slice(0, 600),
-    payButton: [...document.querySelectorAll('button')].some((b) => /razorpay/i.test(b.textContent || '')),
+    payButton: [...document.querySelectorAll('button, a')].some((b) => /pay with upi|i have paid/i.test(b.textContent || '')),
   }));
   check(name, 'capacity-full shows closed state', /registrations closed/i.test(closed.heading), closed);
   check(name, 'capacity-full explains slots filled', /32 tournament squad slots/i.test(closed.text), closed);

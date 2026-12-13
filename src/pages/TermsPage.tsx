@@ -33,7 +33,7 @@ const SECTIONS = [
   {
     title: '4. Entry Fee & Prizes',
     items: [
-      `The squad entry fee is ${EVENT_CONFIG.tournament.entryFeeDisplay} per squad, processed online via Razorpay. A tournament slot is confirmed only after backend payment verification succeeds.`,
+      `The squad entry fee is ${EVENT_CONFIG.tournament.entryFeeDisplay} per squad, paid directly via UPI QR to Velom Visuals. A tournament slot is confirmed only after organizers manually verify your submitted 12-digit UTR.`,
       `The total prize pool is ${EVENT_CONFIG.tournament.prizePoolDisplay} (1st Place: ₹5,000, 2nd Place: ₹2,000, 3rd Place: ₹1,000), awarded after final match and anti-cheat verification.`,
       '[TODO: Confirm exact prize payout timeline (e.g. within X business days) and required KYC/UPI verification details from winning captains.]',
     ],

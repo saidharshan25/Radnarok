@@ -53,7 +53,7 @@ export function FinalCtaSection() {
           </div>
 
           <p className="mt-6 text-xs text-muted">
-            Secure Razorpay checkout · Instant squad confirmation · {EVENT_CONFIG.tournament.region}
+            Pay by UPI to Velom Visuals · Manual UTR verification · {EVENT_CONFIG.tournament.region}
           </p>
         </ScrollReveal>
       </div>

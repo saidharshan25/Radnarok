@@ -19,21 +19,21 @@ const REFUND_SECTIONS = [
     items: [
       'Tournament Cancelled: [TODO: Confirm full 100% refund if RAGNAROK – THE LAST STAND is cancelled entirely by Velom Visuals.]',
       'Duplicate Payment: [TODO: Confirm full refund of duplicate ₹149 charge(s) if the same squad was accidentally billed more than once.]',
-      'Payment Taken but Squad Not Confirmed: [TODO: Confirm policy when money is debited via UPI/card/netbanking but slot confirmation fails—e.g. automatic Razorpay reversal or manual confirmation/refund after reconciliation within X hours.]',
+      'Payment Taken but Squad Not Confirmed (Slots Full / Amount Mismatch): [TODO: Confirm policy when ₹149 is transferred via UPI but capacity filled before UTR verification or wrong amount was sent—e.g. manual UPI refund to original sender UPI ID within X business days.]',
     ],
   },
   {
     title: '3. How to Request a Refund',
     items: [
       `Email ${EVENT_CONFIG.contact.primaryEmail} or message WhatsApp ${EVENT_CONFIG.contact.phoneDisplay} within [TODO: X days / hours of the payment issue].`,
-      'Include your Squad Name, Squad Code (if issued), registered captain phone number, Razorpay Payment ID (or UPI transaction reference), and a screenshot of the payment receipt.',
+      'Include your Squad Name, Squad Code (e.g. RGN-XXXXX), registered captain phone number, your 12-digit UPI Transaction ID (UTR), and a screenshot of the UPI payment receipt.',
     ],
   },
   {
     title: '4. Processing Time & Method',
     items: [
-      '[TODO: Specify verification SLA (e.g. reviewed within X business days) and Razorpay settlement timeline (e.g. 5–7 business days to the original UPI/card/bank account).]',
-      'Approved refunds are always issued back to the original payment source via Razorpay—cash or third-party account transfers are not supported.',
+      '[TODO: Specify manual verification SLA (e.g. reviewed within X hours) and manual UPI refund processing timeline (e.g. 3–7 business days after organizer approval).]',
+      'Approved refunds are sent manually back to the original sender UPI ID / bank account used for the transfer—cash or unrelated third-party transfers are not supported.',
     ],
   },
 ];
@@ -75,8 +75,8 @@ export function RefundPolicyPage() {
             <div>
               <strong>DRAFT – to be reviewed by Velom Visuals.</strong> Replace every{' '}
               <code className="rounded bg-black/30 px-1 py-0.5 text-[#FFE600]">[TODO]</code>{' '}
-              number and promise with your approved Razorpay &amp; organizer policy before going
-              live. Last updated: <strong>{EVENT_CONFIG.legalLastUpdated}</strong>.
+              number and promise with your approved UPI payment &amp; organizer refund policy before
+              going live. Last updated: <strong>{EVENT_CONFIG.legalLastUpdated}</strong>.
             </div>
           </div>
 

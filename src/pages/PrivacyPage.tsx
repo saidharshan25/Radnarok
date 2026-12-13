@@ -13,7 +13,7 @@ const PRIVACY_SECTIONS = [
       'Captain details: full name, mobile phone number, WhatsApp number, and email address.',
       'Player details: full name, 10-digit Indian mobile number, and email address for each of the 4 starting players and the optional substitute.',
       'Permission consent: confirmation from the squad captain that each registered player has given permission to share their name, mobile number, and email with Velom Visuals for this tournament.',
-      'Payment records: Razorpay order ID, payment ID, entry amount (₹149), and payment verification status.',
+      'Payment records: 12-digit UPI Transaction ID (UTR), optional payer name or UPI note, expected/received entry amount (₹149), submission/review timestamps, and verification status.',
       'Browser storage: temporary registration draft progress stored in tab-scoped sessionStorage (cleared automatically upon confirmation), plus authentication session tokens for signed-in organizers and verified captains.',
     ],
   },
@@ -32,7 +32,7 @@ const PRIVACY_SECTIONS = [
       'Only authorized Velom Visuals tournament organizers and referees can access captain and player contact numbers, email addresses, and payment records inside the protected admin console.',
       'Public tournament pages (Leaderboard and Live Arena) display only squad names, Squad Codes, match fixtures, and scores—never player or captain phone numbers or email addresses.',
       'Confirmation and status lookup views mask player mobile numbers (e.g. 98XXXXXX10) and never display player email addresses; the downloadable Digital Entry Pass displays only player names.',
-      'Online entry payments are processed directly by Razorpay. Velom Visuals does not collect, process, or store your card numbers, CVV, bank passwords, or UPI PINs.',
+      'Online entry payments are sent directly via UPI QR to Velom Visuals using your own UPI app. Velom Visuals does not collect, process, or store your UPI PIN, bank passwords, card numbers, or CVV.',
     ],
   },
   {
@@ -56,7 +56,7 @@ export function PrivacyPage() {
     <PageTransition>
       <PageMeta
         title="Privacy Policy"
-        description="Plain-language Privacy Policy explaining what data RAGNAROK – THE LAST STAND collects, how Razorpay handles payments, and how to request deletion."
+        description="Plain-language Privacy Policy explaining what player and UPI payment details RAGNAROK – THE LAST STAND collects, who sees them, and how to request deletion."
         path="/privacy"
       />
 

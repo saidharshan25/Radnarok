@@ -161,7 +161,8 @@ export const EVENT_CONFIG = {
       },
       {
         title: '₹149 ENTRY CONFIRMATION',
-        detail: 'Verified Razorpay payment before 18 December 2026, 23:59 IST.',
+        detail:
+          'Pay ₹149 by UPI QR to Velom Visuals and submit your 12-digit UTR before 18 December 2026, 23:59 IST.',
       },
     ],
   },
@@ -171,7 +172,7 @@ export const EVENT_CONFIG = {
       phase: 'SQUAD REGISTRATION WINDOW',
       dateLabel: 'OPEN NOW – 18 DEC 2026',
       timeLabel: 'Closes 23:59 IST',
-      details: 'Register roster + complete ₹149 Razorpay verification to lock your slot.',
+      details: 'Register roster + pay ₹149 via UPI QR and submit your 12-digit UTR to lock your slot.',
       status: 'open',
     },
     {
@@ -234,12 +235,12 @@ export const EVENT_CONFIG = {
     {
       step: '02',
       title: 'PAY ₹149',
-      description: 'Complete instant UPI / card checkout via Razorpay to lock your entry.',
+      description: 'Scan the dynamic UPI QR to pay ₹149 to Velom Visuals and enter your 12-digit UTR.',
     },
     {
       step: '03',
-      title: 'GET SQUAD ID',
-      description: 'Receive your verified RAGNAROK Squad ID and bracket slot instantly.',
+      title: 'GET VERIFIED PASS',
+      description: 'Confirmation can take a few hours; unlock your entry pass on the status page once confirmed.',
     },
     {
       step: '04',
@@ -345,8 +346,8 @@ export const EVENT_CONFIG = {
       draftStatus: 'DRAFT – TO BE CONFIRMED',
       summary: 'Entry fee processing and prize payout timelines.',
       items: [
-        'DRAFT – TO BE CONFIRMED: Entry fee (₹149 per squad) must be paid online via Razorpay (UPI, cards, netbanking) before 18 December 2026, 23:59 IST.',
-        'DRAFT – TO BE CONFIRMED: A slot is considered confirmed only after backend Razorpay signature verification succeeds.',
+        'DRAFT – TO BE CONFIRMED: Entry fee (₹149 per squad) must be paid directly to Velom Visuals via UPI QR and your 12-digit UTR submitted before 18 December 2026, 23:59 IST.',
+        'DRAFT – TO BE CONFIRMED: A tournament slot is considered confirmed only after manual organizer verification of your 12-digit UTR against our bank statement succeeds.',
         'DRAFT – TO BE CONFIRMED: Prize payouts (1st ₹5,000, 2nd ₹2,000, 3rd ₹1,000) will be disbursed to the winning captain’s verified UPI/Bank account within X business days after final anti-cheat clearance.',
       ],
     },

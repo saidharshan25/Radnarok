@@ -112,8 +112,8 @@ export function AboutPage() {
                     Contact the tournament desk
                   </h2>
                   <p className="text-sm leading-relaxed text-zinc-400">
-                    Questions about squad rosters, sponsorships or Razorpay receipts? Reach out to
-                    the Velom Visuals team.
+                    Questions about squad rosters, sponsorships or UPI payment verification? Reach
+                    out to the Velom Visuals team.
                   </p>
 
                   <div className="space-y-3.5 border-t border-white/[0.07] pt-5 text-sm">

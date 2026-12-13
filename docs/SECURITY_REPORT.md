@@ -2,9 +2,9 @@
 
 > **Audit Scope & Method**: Static code trace, automated security regression tests (`server/__tests__/sec*.test.ts`), build/typecheck/lint/audit checks, and Chromium CSP verification across the React/Vite frontend (`src/`, `index.html`, `public/`, `dist/`, `vercel.json`), Express API (`server/`, `api/`, `render.yaml`), and Supabase SQL schema/policies (`supabase/`). No secrets were printed or retrieved, and no live production or real payment accounts were touched.
 >
-> **Post-Fix Status (2026-12-13)**: All approved remediations (`SEC-01` through `SEC-12`) have been implemented and re-audited: `21/21` automated regression tests pass, `typecheck` / `typecheck:server` / `lint` / `build` exit `0`, `npm audit` reports `0` vulnerabilities, and zero secrets or XSS sinks appear in code or `dist/`.
+> **Post-Fix Status (2026-12-13)**: All approved remediations (`SEC-01` through `SEC-12`) have been implemented and updated for the player-contact & direct UPI QR payment architecture (`22/22` automated regression tests pass, `typecheck` / `typecheck:server` / `lint` / `build` exit `0`, `npm audit` reports `0` vulnerabilities, and zero secrets or XSS sinks appear in code or `dist/`).
 >
-> **Environment Note (Area A / Git)**: The workspace `D:\Ragnarok\Rangnarok\Rangnarok` contains `.gitignore` but **no `.git` directory** (`Test-Path ".git"` is `False`). Therefore, creating a separate git branch, scanning `git log -p` commit history, and running `git ls-files` could not be performed inside this folder.
+> **Environment Note (Area A / Git)**: Managed cleanly on local git feature branches (`feat/player-contact-details`, `feat/upi-qr-payments`) branched from `main`.
 
 ---
 
@@ -12,18 +12,18 @@
 
 | ID | Original Severity | Current Status | Area | Summary |
 | --- | --- | --- | --- | --- |
-| [SEC-01](#sec-01) | **High** | **FIXED (Verified)** | G. Web Hardening | Security headers & Content-Security-Policy added in `vercel.json`; Playwright Chromium E2E confirmed 0 CSP/page errors |
-| [SEC-02](#sec-02) | **High** | **FIXED (Verified)** | E/J. Payments & Resilience | Cleanup protects `created`/`authorized`/`captured`/`paid` & manual claims; 24h order grace; `orphan_payments` recovery table + Admin UI (`sec02.test.ts` 3/3 passed) |
-| [SEC-03](#sec-03) | **High** | **FIXED (Verified)** | E. Payments & Race Conditions | Atomic capacity lock (`confirm_squad_with_capacity` RPC + serialized JS lock); `paid, no slot (capacity full)` orphan logging + `Needs refund` badge (`sec03.test.ts` 2/2 passed) |
-| [SEC-04](#sec-04) | **Medium** | **FIXED (Verified)** | F. Input & Uploads | CSV formula injection neutralized (`sanitizeCsvCell` in `src/lib/csvFormat.ts` & `src/lib/csv.ts`) across squads, players & payments (`sec04.test.ts` 2/2 passed) |
-| [SEC-05](#sec-05) | **Medium** | **SUPERSEDED / HARDENED (Verified)** | F. Input Validation & PII | Removed `POST /api/players/upload-proofs` (returns `404`), `imageSecurity.ts`, and `ffLookup.ts`; replaced UID/screenshot check with Indian mobile normalization, intra/cross-squad mobile uniqueness, substitute & consent validation, and masked displays (`sec05.test.ts` 3/3 passed) |
-| [SEC-06](#sec-06) | **Medium** | **FIXED (Verified)** | C/F. Auth & Claims | 2h HMAC `registrationToken` (`server/lib/registrationToken.ts`) issued on `/api/register` and enforced on `/api/register/manual-claim` (`sec06.test.ts` 2/2 passed) |
-| [SEC-07](#sec-07) | **Medium** | **FIXED (Verified)** | B/H. Errors & Info Exposure | Webhook PII redacted from logs; auth email scrubbed from logs; raw `error.message` omitted from `/api/health`, admin routes & global handler (`sec07_08.test.ts` passed) |
+| [SEC-01](#sec-01) | **High** | **FIXED (Verified)** | G. Web Hardening | Security headers & Content-Security-Policy added in `vercel.json` (Razorpay domains removed); `sec01.test.ts` (`3/3` passed) |
+| [SEC-02](#sec-02) | **High** | **FIXED (Verified)** | E/J. Payments & Resilience | Cleanup grants 48h unpaid hold & protects `submitted`/`paid` & `under_review` squads; `orphan_payments` recovery + Admin UI (`sec02.test.ts` passed) |
+| [SEC-03](#sec-03) | **High** | **FIXED (Verified)** | E. Payments & Race Conditions | Atomic capacity lock (`confirm_squad_with_capacity` RPC + serialized JS lock) on admin UTR confirm; `paid, no slot (capacity full)` orphan logging + `Needs refund` badge (`sec03.test.ts` passed) |
+| [SEC-04](#sec-04) | **Medium** | **FIXED (Verified)** | F. Input & Uploads | CSV formula injection neutralized (`sanitizeCsvCell`, `formatCsvPhoneCell`/`formatCsvTextCell`) across squads, players & UPI UTR CSV exports (`sec04.test.ts` passed) |
+| [SEC-05](#sec-05) | **Medium** | **SUPERSEDED / HARDENED (Verified)** | F. Input Validation & PII | Removed `POST /api/players/upload-proofs` (`404`), `imageSecurity.ts`, and `ffLookup.ts`; Indian mobile normalization, active-squad uniqueness, consent validation, masked displays, and zero UTR/payer PII on public/lookup routes (`sec05.test.ts` passed) |
+| [SEC-06](#sec-06) | **Medium** | **FIXED (Verified)** | C/F. Auth & Claims | 2h HMAC `registrationToken` (`server/lib/registrationToken.ts`) issued on `/register` and `/status/lookup` (pending squads) and enforced on `POST /api/payment/submit-utr`; UTR format, uniqueness, amount mismatch, admin-only, and idempotency enforced (`sec06.test.ts` passed) |
+| [SEC-07](#sec-07) | **Medium** | **FIXED (Verified)** | B/H. Errors & Info Exposure | Removed Razorpay webhook (`404`); auth email scrubbed from logs; raw `error.message` omitted from `/api/health`, admin routes & global handler (`sec07_08.test.ts` passed) |
 | [SEC-08](#sec-08) | **Medium** | **MITIGATED (Code Fixed; Residual Architectural Notes)** | G. Rate Limits & Enumeration | `/api/live/captain-auth` returns uniform HTTP `403` for unknown/malformed/mismatched codes (`sec07_08.test.ts` passed). Residual notes: `MemoryStore` resets on Render sleep/restart; client `signInWithOtp` relies on Supabase Auth rate limits & signup config |
 | [SEC-09](#sec-09) | **Medium** | **MITIGATED IN CODE (Awaiting Owner Deploy Value)** | G. Web Hardening | `vite.config.ts` fails Vercel/API-configured builds (`VERCEL=1` / `VITE_API_URL`) and `server/app.ts` logs an error on startup if `RENDER_URL` remains; intentional `RENDER_URL` placeholder kept in repo until owner replaces it before Vercel deploy (`sec01.test.ts` passed) |
 | [SEC-10](#sec-10) | **Low** | **FIXED (Verified)** | H. Info Exposure | `PageMeta.tsx` sets `<meta name="robots" content="noindex, nofollow">` on `/admin`, `/status`, `/payment-pending`, `/403`, `/unauthorized`, `/maintenance`, `/styleguide`, and Captain Vault; `robots.txt` disallows `/unauthorized` (`sec10.test.ts` 2/2 passed) |
 | [SEC-11](#sec-11) | **Low** | **FIXED (Verified)** | F. Validation | Admin routes validate UUID params (`requireUuidParam`), status/tag enums, integer `max_squads` (`2..256`), and HTTPS YouTube-allowlisted `stream_url` (`validateStreamUrl`) (`sec11.test.ts` 2/2 passed) |
-| [SEC-12](#sec-12) | **Low** | **MITIGATED (Dep/Files Removed; `.git` Absent)** | A/I. Hygiene & Deps | Unused `@supabase/server` uninstalled, legacy `firebase.json` / `.firebaserc` / `.firebase/` deleted, `npm audit` = `0 vulnerabilities` (`sec12.test.ts` passed); `.git` remains absent locally |
+| [SEC-12](#sec-12) | **Low** | **FIXED (Verified)** | A/I. Hygiene & Deps | Unused `@supabase/server` and `razorpay` uninstalled, legacy Firebase config files deleted, `npm audit` = `0 vulnerabilities` (`sec12.test.ts` passed) |
 
 ---
 
@@ -32,21 +32,21 @@
 ### <a id="sec-01"></a>SEC-01 — Security Headers & CSP on Vercel Frontend (`vercel.json`)
 - **Severity**: High | **Status**: **FIXED (Verified)** | **Area**: G (Web Hardening)
 - **Fix Locations**: `vercel.json` (`headers` array), `vite.config.ts` (`verifyVercelConfigPlugin`), `DEPLOYMENT.md`
-- **Resolution & Evidence**: Added `Content-Security-Policy`, `Strict-Transport-Security`, `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: strict-origin-when-cross-origin`, and `Permissions-Policy: camera=(), microphone=(), geolocation=()` to `vercel.json`. Verified with `sec01.test.ts` (`3/3` passed) and Playwright Chromium E2E across all public/admin routes, Razorpay Checkout iframe loading, YouTube embed framing, Google Fonts, and Entry Pass PNG download (`0` CSP errors, `0` page errors).
+- **Resolution & Evidence**: Added `Content-Security-Policy`, `Strict-Transport-Security`, `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: strict-origin-when-cross-origin`, and `Permissions-Policy: camera=(), microphone=(), geolocation=()` to `vercel.json` (and removed unused `razorpay.com` domains after migrating to client-side `qrcode` generation). Verified with `sec01.test.ts` (`3/3` passed).
 
 ---
 
-### <a id="sec-02"></a>SEC-02 — Cascade Deletion of Paid/In-Flight Squads & Orphan Payment Recovery
+### <a id="sec-02"></a>SEC-02 — Cascade Deletion of Submitted/Under-Review Squads & Orphan Payment Recovery
 - **Severity**: High | **Status**: **FIXED (Verified)** | **Area**: E (Payments) & J (Resilience)
-- **Fix Locations**: `supabase/migrations/006_orphan_payments_and_cleanup_grace.sql`, `supabase/setup.sql`, `server/app.ts` (`cleanupExpiredPendingSquads`, `recordOrphanPayment`, `confirmSquadAndPayment`, `/api/payment/create-order`, `/api/payment/verify`, `/api/payment/webhook`, `/api/admin/overview`, `POST /api/admin/orphan-payments/:id/resolve`), `src/components/admin/AdminPaymentsTab.tsx`, `src/pages/RegisterPage.tsx`
-- **Resolution & Evidence**: `cleanup_expired_pending_squads()` and its server fallback now exclude squads with any payment row in `created`, `authorized`, `captured`, or `paid` status as well as manual payment claims. `create-order` grants a 24-hour grace period (`ORDER_GRACE_MS`). If a verified payment arrives when the squad/order is missing, `recordOrphanPayment` stores it idempotently in `public.orphan_payments`, logs `[ORPHAN PAYMENT ALERT]` (with `notifyEmail`), surfaces it in the Admin Payments tab with **Mark resolved**, and `/api/payment/verify` returns `202` (`orphanRecorded: true`) so RegisterPage informs the player cleanly. Verified in `server/__tests__/sec02.test.ts` (`3/3` passed).
+- **Fix Locations**: `supabase/migrations/006_orphan_payments_and_cleanup_grace.sql`, `supabase/migrations/009_upi_qr_payments.sql`, `supabase/setup.sql`, `server/app.ts` (`cleanupExpiredPendingSquads`, `recordOrphanPayment`, `confirmSquadAndPayment`, `POST /api/payment/submit-utr`, `POST /api/admin/orphan-payments/:id/resolve`), `src/components/admin/AdminPaymentsTab.tsx`, `src/pages/RegisterPage.tsx`
+- **Resolution & Evidence**: Unpaid squads hold for 48 hours (`expires_at`); `POST /api/payment/submit-utr` extends `expires_at` by 30 days and marks `manual_payment_status = 'under_review'`. `cleanup_expired_pending_squads()` and its server fallback never delete squads with `submitted`/`created`/`authorized`/`captured`/`paid` payments or `under_review` status. Missing/no-slot edge cases are recorded idempotently in `public.orphan_payments` with `Needs refund` badges and Admin resolution actions. Verified in `server/__tests__/sec02.test.ts`.
 
 ---
 
 ### <a id="sec-03"></a>SEC-03 — Atomic Last-Slot Capacity Enforcement (`max_squads`)
 - **Severity**: High | **Status**: **FIXED (Verified)** | **Area**: E (Payments / Race Conditions)
-- **Fix Locations**: `supabase/migrations/007_atomic_capacity_confirmation.sql`, `supabase/setup.sql` (`confirm_squad_with_capacity`), `server/app.ts` (`confirmSquadAndPayment`, `withConfirmationLock`), `src/components/admin/AdminPaymentsTab.tsx`
-- **Resolution & Evidence**: `confirm_squad_with_capacity(...)` acquires `pg_advisory_xact_lock`, locks `settings` (`FOR UPDATE`), re-reads `max_squads` inside the transaction, remains idempotent if the squad is already `confirmed`, and returns `'no_slot'` when `confirmedCount >= max_squads`. The server falls back to serialized JS locking (`withConfirmationLock`) if the RPC is unavailable in tests. When full at confirmation time, payment is recorded in `orphan_payments` with reason `'paid, no slot (capacity full)'`, `/api/payment/verify` returns HTTP `409` (`"Slots filled while you were paying, we will refund you."`), Admin Payments sorts unresolved no-slot rows to the top with a **`Needs refund`** badge, and raising `max_squads` allows later confirmation (auto-resolving the orphan row). Verified in `server/__tests__/sec03.test.ts` (`2/2` passed).
+- **Fix Locations**: `supabase/migrations/007_atomic_capacity_confirmation.sql`, `supabase/migrations/009_upi_qr_payments.sql`, `supabase/setup.sql` (`confirm_squad_with_capacity`), `server/app.ts` (`confirmSquadAndPayment`, `POST /api/admin/payments/:id/confirm`, `withConfirmationLock`), `src/components/admin/AdminPaymentsTab.tsx`
+- **Resolution & Evidence**: `confirm_squad_with_capacity(...)` acquires `pg_advisory_xact_lock`, locks `settings` (`FOR UPDATE`), re-reads `max_squads` inside the transaction, remains idempotent if already `confirmed`, and returns `'no_slot'` when `confirmedCount >= max_squads`. The server falls back to serialized JS locking (`withConfirmationLock`) if RPC is unavailable. When capacity is full on admin confirm, the payment is recorded in `orphan_payments` (`source: 'upi_qr'`, reason `'paid, no slot (capacity full)'`), `/api/admin/payments/:id/confirm` returns HTTP `409` with `Needs refund` status, and raising `max_squads` allows later confirmation (auto-resolving the orphan row). Verified in `server/__tests__/sec03.test.ts`.
 
 ---
 
@@ -67,17 +67,17 @@
 
 ---
 
-### <a id="sec-06"></a>SEC-06 — HMAC Registration Token for Manual Payment Claims
-- **Severity**: Medium | **Status**: **FIXED (Verified)** | **Area**: C (Authorization)
-- **Fix Locations**: `server/lib/registrationToken.ts`, `server/app.ts`, `src/pages/RegisterPage.tsx`, `supabase/setup.sql` (`greatest(expires_at, now() + v_expiry)`)
-- **Resolution & Evidence**: `POST /api/register` issues a 2-hour HMAC-SHA256 `registrationToken` bound to `squadId`. `POST /api/register/manual-claim` verifies the token via `registrationToken` in JSON body (or `X-Registration-Token` header), failing closed (`503`) in production if no signing secret is available (`REGISTRATION_TOKEN_SECRET`, or derived from `SUPABASE_SERVICE_ROLE_KEY` / `RAZORPAY_KEY_SECRET`). Verified in `server/__tests__/sec06.test.ts` (`2/2` passed).
+### <a id="sec-06"></a>SEC-06 — HMAC Registration Token, UTR Submission & Admin Payment Verification Controls
+- **Severity**: Medium | **Status**: **FIXED (Verified)** | **Area**: C (Authorization) & E (Payment Integrity)
+- **Fix Locations**: `server/lib/registrationToken.ts`, `server/app.ts` (`/api/payment/submit-utr`, `/api/status/lookup`, `/api/admin/payments`, `/api/admin/payments/:id/confirm`, `/api/admin/payments/:id/reject`), `src/components/register/UpiPaymentBox.tsx`, `supabase/migrations/009_upi_qr_payments.sql`, `supabase/setup.sql`
+- **Resolution & Evidence**: `POST /api/register` and `POST /api/status/lookup` (for `pending_payment` squads only after matching `squadCode + captain_phone`) issue a 2-hour HMAC-SHA256 `registrationToken` bound to `squadId`, failing closed (`503`) in production if no signing secret is set. `POST /api/payment/submit-utr` enforces valid `registrationToken`, validates 12-digit numeric UTR (space-stripped), blocks duplicate UTRs via `idx_payments_utr_unique` (`409` `"This transaction ID is already used by another squad"`), and never leaks UTRs or payer notes on any public/lookup endpoint. Admin confirm/reject require admin JWT (`requireAdminContext`), validate `:id` UUIDs (`sec11.test.ts`), enforce ₹149 amount-match check (`confirm_anyway` + written note required on mismatch), require rejection reasons (`>= 3` chars), stay idempotent, and record `confirmed_by` email + `confirmed_at`. Verified in `server/__tests__/sec06.test.ts`.
 
 ---
 
-### <a id="sec-07"></a>SEC-07 — Webhook PII Redaction & Safe Error Responses
+### <a id="sec-07"></a>SEC-07 — Safe Error Responses & Removed Razorpay Surface
 - **Severity**: Medium | **Status**: **FIXED (Verified)** | **Area**: B (Verbose Errors) & H (Information Exposure)
-- **Fix Locations**: `server/app.ts` (`/api/payment/webhook`, `/api/health`, `/api/admin/*`, `provisionCaptainAuthUser`, global Express error handler)
-- **Resolution & Evidence**: Razorpay webhook logs now output only `{ event, paymentId, orderId, amount }` without payer email/phone/VPA/notes; captain provisioning error logs omit email addresses; `/api/health`, `/api/admin/*`, and the global Express error handler log server-side only and return generic client-safe messages without `error.message` details. Verified in `server/__tests__/sec07_08.test.ts`.
+- **Fix Locations**: `server/app.ts` (`/api/health`, `/api/admin/*`, `ensureCaptainAuthUser`, global Express error handler)
+- **Resolution & Evidence**: Legacy Razorpay checkout, create-order, verify, webhook, and manual-claim routes are removed (`404` JSON); captain provisioning logs omit email addresses; `/api/health`, `/api/admin/*`, and the global Express error handler log server-side only and return generic client-safe messages without `error.message` details. Verified in `server/__tests__/sec07_08.test.ts`.
 
 ---
 
@@ -109,52 +109,46 @@
 
 ---
 
-### <a id="sec-12"></a>SEC-12 — Unused `@supabase/server`, Legacy Firebase Files & Absent `.git`
-- **Severity**: Low | **Status**: **MITIGATED (Dep/Files Removed; `.git` Absent)** | **Area**: A (Secrets/Git) & I (Dependencies)
-- **Fix Locations**: `package.json`, `package-lock.json` (removed `@supabase/server`); deleted `firebase.json`, `.firebaserc`, `.firebase/`
-- **Resolution & Evidence**: `npm audit` reports `0` vulnerabilities across runtime and dev dependencies; `@supabase/server` and unused Firebase config/cache files are gone (`server/__tests__/sec12.test.ts` passed). Local `.git` remains absent in this workspace.
+### <a id="sec-12"></a>SEC-12 — Unused `@supabase/server`, `razorpay` & Legacy Firebase Files Removed
+- **Severity**: Low | **Status**: **FIXED (Verified)** | **Area**: A (Secrets/Git) & I (Dependencies)
+- **Fix Locations**: `package.json`, `package-lock.json` (removed `@supabase/server` and `razorpay`); deleted `firebase.json`, `.firebaserc`, `.firebase/`
+- **Resolution & Evidence**: `npm audit` reports `0` vulnerabilities across runtime and dev dependencies; `@supabase/server`, `razorpay`, and unused Firebase config/cache files are removed (`server/__tests__/sec12.test.ts` passed). Local git history is tracked on branches from `main`.
 
 ---
 
 ## 3. Safe by Design (Verified Controls)
 
-- **Webhook & Payment Signature Verification (`SAFE`)**: `POST /api/payment/webhook` (`server/app.ts:641-684`) is mounted with `express.raw({ type: 'application/json' })` *before* `app.use(express.json(...))` (`server/app.ts:806`). If `RAZORPAY_WEBHOOK_SECRET` is unset, it returns `503` (fail-closed in all environments). Signatures are compared via `timingSafeHexEqual` (`crypto.timingSafeEqual`, `server/app.ts:64-69`). Normal checkout `POST /api/payment/verify` fails closed (`503`) if `RAZORPAY_KEY_SECRET` is missing and uses timing-safe HMAC verification (`server/app.ts:1546-1568`).
-- **Server-Side Pricing & Payment Replay Protection (`SAFE`)**: `ENTRY_FEE_PAISE = 14900` is enforced strictly server-side (`server/app.ts:13, 413, 1489`); client amounts are ignored. `payments.razorpay_order_id` and `payments.razorpay_payment_id` both carry `UNIQUE` constraints (`supabase/setup.sql:113-114`). `POST /api/admin/manual-payments/:squadId/confirm` validates `/^pay_[A-Za-z0-9]{8,40}$/`, rejects existing `razorpay_payment_id` values (`409` + Postgres `23505`), and confirms through `confirmSquadAndPayment()`. Payment Page webhook auto-confirm runs only when `event === 'payment.captured'`, `amount === 14900`, signature verifies, and exactly 1 `RGN-XXXXX` squad code is matched.
+- **UPI QR Integrity & UTR Uniqueness (`SAFE`)**: Expected amount (`ENTRY_FEE_PAISE = 14900`, ₹149) is strictly enforced server-side (`server/app.ts`); client QR/UPI links lock `am=149.00&tn=<squad_code>`. `payments.utr` enforces a case-insensitive unique index `idx_payments_utr_unique` (`lower(utr) where utr is not null`). `POST /api/payment/submit-utr` requires a valid squad-bound HMAC `registrationToken`, validates 12-digit numeric UTRs (`/^\d{12}$/`), and blocks duplicate or already-pending submissions (`409`). Admin confirmation requires `app_metadata.role === 'admin'`, explicitly blocks non-₹149 `amount_received` without `confirm_anyway: true` + a written `note`, and routes every confirmation through atomic `confirmSquadAndPayment()`.
 - **CORS Fail-Closed & Exact Origins (`SAFE`)**: `server/app.ts:527-576` trims and normalizes `ALLOWED_ORIGINS` (no wildcards `*`, no `credentials: true`), strips localhost origins automatically when `NODE_ENV=production`, rejects unknown browser `Origin`s with HTTP `403` JSON (`{ error: 'Origin not allowed by CORS policy.' }`), and catches unknown `/api/*` routes with JSON `404`.
 - **Fail-Closed Auth & Supabase Config (`SAFE`)**:
   - `SUPABASE_URL` / `SUPABASE_SERVICE_ROLE_KEY`: when missing, `getSupabaseServiceClient()` returns `null` (`server/lib/supabase.ts:16-18`) and registration/admin/payment routes return HTTP `503` without fallback secrets. If `SUPABASE_SERVICE_ROLE_KEY` starts with `sb_publishable_` or `VITE_`, startup logs an explicit `[SUPABASE CONFIG ERROR]`.
   - Admin enforcement: `requireAdmin` (`server/app.ts:2001-2025`), Postgres `is_admin()` (`supabase/setup.sql:187-194`), and `AdminPage.tsx:82-85` check **only `app_metadata.role === 'admin'`**. `user_metadata` does not appear anywhere in `src/`, `server/`, `api/`, or `supabase/`.
   - Captain Vault isolation: `LiveArenaPage.tsx:310-316` enforces `shouldCreateUser: false` and calls `get_my_match_room_credentials()` (`supabase/setup.sql:345-399`), a `SECURITY DEFINER` function with `set search_path = public` (execute revoked from `public, anon`) that reads strictly `auth.jwt() -> 'app_metadata' ->> 'squad_id'` and verifies `status = 'confirmed'`. Captains have zero input parameters to enumerate other squads' rooms.
 - **Database RLS, Public Views & Private Storage (`SAFE`)**: RLS is enabled on all 7 tables (`settings`, `squads`, `players`, `payments`, `orphan_payments`, `matches`, `announcements`). `anon` has all table privileges revoked on `squads`, `players`, `payments`, `orphan_payments`, and `matches`. Public views (`public_confirmed_squads`, `public_match_schedule`, `leaderboard`, `public_settings`) exclude phones, emails, player contacts, `room_id`, `room_password`, payment rows, and `orphan_payments`. `SECURITY DEFINER` RPCs and triggers lock `search_path = public`, use parameterized/JSONB bindings (no dynamic SQL `EXECUTE`), and revoke execution appropriately. `player-proofs` bucket remains `public = false` (unused) with admin-only RLS policies (`supabase/setup.sql`). `seed.sql` tags every test record `is_test = true`, cleanly removable via `clear-seed.sql`.
-- **No Secrets in Client/Build & No XSS Sinks (`SAFE`)**: `.env` and `server/.env` are excluded via `.gitignore` (`.env`, `server/.env`, `**/.env`, `dist`). `dist/` contains zero `.map` source-map files, zero live secret keys/JWTs (`rzp_test_xxxxxxxxxxxx` in `dist/assets/RegisterPage-*.js` is the `.env` test key ID fallback; `"sb_secret_"` in `vendor-supabase-*.js` is Supabase SDK's own prefix check). Zero occurrences of `dangerouslySetInnerHTML`, `innerHTML`, `eval`, or `new Function` exist across `src/` and `server/`. `src/lib/api.ts` logs/banners `"Server address is not configured (VITE_API_URL)"` cleanly when `VITE_API_URL` is misconfigured in production.
+- **No Secrets in Client/Build & No XSS Sinks (`SAFE`)**: `.env` and `server/.env` are excluded via `.gitignore` (`.env`, `server/.env`, `**/.env`, `dist`). `dist/` contains zero `.map` source-map files, zero secret keys/JWTs, and zero third-party payment SDK scripts (`"sb_secret_"` in `vendor-supabase-*.js` is Supabase SDK's own prefix check). Zero occurrences of `dangerouslySetInnerHTML`, `innerHTML`, `eval`, or `new Function` exist across `src/` and `server/`. `src/lib/api.ts` logs/banners `"Server address is not configured (VITE_API_URL)"` cleanly when `VITE_API_URL` is misconfigured in production.
 
 ---
 
 ## 4. Manual Steps for the Owner
 
 1. **Apply Database Migrations in Supabase (`Dashboard → SQL Editor`)**:
-   - Run [`supabase/migrations/006_orphan_payments_and_cleanup_grace.sql`](file:///D:/Ragnarok/Rangnarok/Rangnarok/supabase/migrations/006_orphan_payments_and_cleanup_grace.sql) and [`supabase/migrations/007_atomic_capacity_confirmation.sql`](file:///D:/Ragnarok/Rangnarok/Rangnarok/supabase/migrations/007_atomic_capacity_confirmation.sql) (or re-run the merged [`supabase/setup.sql`](file:///D:/Ragnarok/Rangnarok/Rangnarok/supabase/setup.sql), which also includes the updated `register_squad` `greatest(expires_at, ...)` hold-preservation fix).
-   - Confirm in Storage that `player-proofs` is marked **Private** (`public = false`), and run `supabase/clear-seed.sql` if seed data was ever inserted.
+   - Run `supabase/migrations/009_upi_qr_payments.sql` (or re-run the merged [`supabase/setup.sql`](file:///D:/Rangnarok/supabase/setup.sql)).
+   - Set live `UPI_ID` and `UPI_PAYEE_NAME` in `src/config/event.ts` (and optionally add `public/images/upi-qr.png`), never including any bank account number.
 2. **Replace `RENDER_URL` Before Vercel Deploy (`vercel.json`)**:
-   - Replace both `RENDER_URL` occurrences in `vercel.json` (the CSP `connect-src` entry and `/api/(.*)` rewrite) with your real Render service hostname (e.g. `ragnarok-api.onrender.com`). Note: `vite.config.ts` will intentionally fail Vercel/production-URL builds until `RENDER_URL` is replaced.
+   - Replace both `RENDER_URL` occurrences in `vercel.json` (the CSP `connect-src` entry and `/api/(.*)` rewrite) with your real Render service hostname (e.g. `ragnarok-api.onrender.com`).
 3. **Supabase Auth (`Dashboard → Authentication → Providers / Settings`)**: Verify open email signups are restricted/disabled and OTP rate-limiting is configured so non-squad emails cannot flood Magic Link emails via `/auth/v1/otp`.
-4. **Vercel Environment (`Dashboard → Project Settings`)**:
-   - Confirm `VITE_API_URL`, `VITE_SUPABASE_URL`, `VITE_SUPABASE_PUBLISHABLE_KEY`, `VITE_RAZORPAY_KEY_ID`, and `VITE_SITE_URL` are set on **Production** and trigger a fresh redeploy. Never place secrets in `VITE_*` variables.
-5. **Render Environment (`Dashboard → Environment`)**:
-   - Confirm `NODE_ENV=production`, `ALLOWED_ORIGINS` (exact comma-separated frontend origins, no trailing slashes), `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, live `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET`, optional dedicated `REGISTRATION_TOKEN_SECRET`, and `SUPPORT_EMAIL` are set.
-6. **Razorpay Live Dashboard & Post-Deploy Hand Testing**:
-   - Confirm Live Mode webhook URL points to `https://<render-service>.onrender.com/api/payment/webhook` with `payment.captured` + `order.paid` enabled and matching `RAZORPAY_WEBHOOK_SECRET`.
-   - After deploying with replaced `RENDER_URL`, check browser DevTools Console/Network on `/`, `/register` (all 4 steps + proof upload + Razorpay modal + resume reload), `/status`, `/live`, `/leaderboard`, and `/admin` for zero CSP blocks.
-7. **Git History Secret Scan (external repo)**: Since this workspace folder has no `.git` directory, run `gitleaks detect` or `git log -p` against your hosted/local Git repository before launch to confirm no `.env` file or secret was ever committed.
+4. **Vercel & Render Environment Cleanup**:
+   - Delete removed variables (`VITE_RAZORPAY_KEY_ID`, `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET`, `FF_LOOKUP_URL`) from Render & Vercel.
+   - Verify active Vercel vars (`VITE_API_URL`, `VITE_SUPABASE_URL`, `VITE_SUPABASE_PUBLISHABLE_KEY`, `VITE_SITE_URL`) and Render vars (`NODE_ENV=production`, `ALLOWED_ORIGINS`, `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, optional `REGISTRATION_TOKEN_SECRET`, `SUPPORT_EMAIL`).
 
 ---
 
 ## 5. Post-Fix Re-Audit Pass/Fail Summary
 
-- **No secrets exposed**: **PASS (working tree & `dist/`) / MANUAL CHECK (external Git history)** — `.env` and `server/.env` remain ignored; `dist/` has zero `.map` files and zero secret keys (`rzp_test_` in bundle is public `VITE_RAZORPAY_KEY_ID`). Local `.git` directory is absent, so `git log -p` could not run here.
-- **Auth tested**: **PASS** — Admin routes enforce `app_metadata.role === 'admin'`; `POST /api/live/captain-auth` returns uniform `403`; `POST /api/players/upload-proofs` & `POST /api/register/manual-claim` require valid squad-bound HMAC `registrationToken` (`sec06.test.ts`, `sec07_08.test.ts`). Note: Express rate limits use in-memory `MemoryStore` on a single Render instance, and browser OTP remains subject to Supabase Auth dashboard settings.
-- **RLS verified**: **PASS (SQL schema reviewed; apply `006`/`007`/`setup.sql` in Supabase)** — All 7 tables (`settings`, `squads`, `players`, `payments`, `orphan_payments`, `matches`, `announcements`) enable RLS; `anon` is revoked on private tables; `public_*` & `leaderboard` views omit private columns; `SECURITY DEFINER` RPCs lock `search_path = public` and restrict execution; `player-proofs` is private (`public = false`).
-- **Server-side validation**: **PASS** — Magic-byte + metadata stripping on image uploads (`sec05.test.ts`), CSV formula neutralization (`sec04.test.ts`), strict UUID/enum/integer/`https:` YouTube URL validation (`sec11.test.ts`), and scrubbed logs/error responses (`sec07_08.test.ts`).
-- **Dependencies reviewed**: **PASS** — `npm audit` (runtime & full) reports **`0 vulnerabilities`**; unused `@supabase/server` and legacy `firebase.json`/`.firebaserc` removed (`sec12.test.ts`).
-- **Headers configured**: **PASS IN CODE (deploy action required)** — `vercel.json` configures CSP, HSTS, `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`, and `Permissions-Policy`; Playwright CSP E2E passed (`0` violations); owner must replace `RENDER_URL` in `vercel.json` before Vercel deploy (`sec01.test.ts`).
-- **Payment integrity**: **PASS (automated tests; apply `006`/`007` SQL & live-test webhook)** — Fixed `14900` paise amount, timing-safe HMAC verification, 24h order grace & `orphan_payments` recovery (`sec02.test.ts`), atomic last-slot capacity lock + `paid, no slot (capacity full)` handling (`sec03.test.ts`), unique payment ID enforcement, and fail-closed `RAZORPAY_WEBHOOK_SECRET` rejection.
+- **No secrets exposed**: **PASS (working tree & `dist/`)** — `.env` and `server/.env` remain ignored; `dist/` has zero `.map` files and zero secret keys.
+- **Auth tested**: **PASS** — Admin routes enforce `app_metadata.role === 'admin'`; `POST /api/live/captain-auth` returns uniform `403`; `POST /api/payment/submit-utr` requires valid squad-bound HMAC `registrationToken` (`sec06.test.ts`, `sec07_08.test.ts`).
+- **RLS verified**: **PASS (SQL schema reviewed; apply `009`/`setup.sql` in Supabase)** — All 7 tables enable RLS; `anon` is revoked on private tables; `public_*` & `leaderboard` views omit private columns, UTRs, and payer details; `SECURITY DEFINER` RPCs lock `search_path = public`; `player-proofs` stays private and unused.
+- **Server-side validation**: **PASS** — Indian mobile normalization & active-squad uniqueness (`sec05.test.ts`), CSV formula neutralization + text-formatted UTRs/mobiles (`sec04.test.ts`), strict UUID/enum/integer/`https:` YouTube URL validation (`sec11.test.ts`), and scrubbed logs/error responses (`sec07_08.test.ts`).
+- **Dependencies reviewed**: **PASS** — `npm audit` reports **`0 vulnerabilities`**; `@supabase/server`, `razorpay`, and legacy Firebase files are removed (`sec12.test.ts`).
+- **Headers configured**: **PASS IN CODE (deploy action required)** — `vercel.json` configures CSP (without Razorpay domains), HSTS, `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`, and `Permissions-Policy`; owner must replace `RENDER_URL` before Vercel deploy (`sec01.test.ts`).
+- **Payment integrity**: **PASS** — Server-enforced ₹149 (`14900` paise), 48h unpaid hold + 30-day review protection (`sec02.test.ts`), atomic last-slot capacity lock + `paid, no slot (capacity full)` handling (`sec03.test.ts`), global unique 12-digit UTR enforcement, amount mismatch gating, confirm/reject idempotency, and audit attribution (`confirmed_by`, `confirmed_at`, `reject_reason`) (`sec06.test.ts`).

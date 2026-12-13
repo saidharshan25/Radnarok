@@ -93,7 +93,6 @@
 |---|---|---|
 | `VITE_SUPABASE_URL` | `https://<project-ref>.supabase.co` | Public |
 | `VITE_SUPABASE_PUBLISHABLE_KEY` | `<your-supabase-publishable-key>` | Public |
-| `VITE_RAZORPAY_KEY_ID` | `rzp_live_xxxxxxxxxx` (use `rzp_test_` during testing) | Public |
 | `VITE_API_URL` | `https://ragnarok-api.onrender.com` (points directly to Render; leave empty only if using Vercel `/api`) | Public |
 | `VITE_SITE_URL` | `https://ragnarok.velomvisuals.com` | Public |
 
@@ -105,12 +104,11 @@
 | `ALLOWED_ORIGINS` | `https://ragnarok.velomvisuals.com` | Config |
 | `SUPABASE_URL` | `https://<project-ref>.supabase.co` | Config |
 | `SUPABASE_SERVICE_ROLE_KEY` | `<service-role-key>` | **SECRET** |
-| `RAZORPAY_KEY_ID` | `rzp_live_xxxxxxxxxx` | Public |
-| `RAZORPAY_KEY_SECRET` | `<razorpay-live-secret>` | **SECRET** |
-| `RAZORPAY_WEBHOOK_SECRET` | `<razorpay-webhook-secret>` | **SECRET** |
+| `REGISTRATION_TOKEN_SECRET` | `<optional-random-hmac-secret>` (falls back to `SUPABASE_SERVICE_ROLE_KEY` if omitted) | **SECRET** |
 | `SUPPORT_EMAIL` | `hello@velomvisuals.com` | Config |
 
-> Never prefix `SUPABASE_SERVICE_ROLE_KEY`, `RAZORPAY_KEY_SECRET`, or `RAZORPAY_WEBHOOK_SECRET` with `VITE_`.
+> Never prefix `SUPABASE_SERVICE_ROLE_KEY` or `REGISTRATION_TOKEN_SECRET` with `VITE_`.
+> Note: `VITE_RAZORPAY_KEY_ID`, `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET`, and `FF_LOOKUP_URL` are no longer used and can be deleted from Render & Vercel.
 
 ---
 
@@ -122,17 +120,17 @@ You can create the Render backend directly from the repo using [`render.yaml`](.
    - **Build Command**: `npm install` (`tsx` is in `dependencies`, so `NODE_ENV=production` installs still include it).
    - **Start Command**: `npx tsx server/index.ts`
    - **Prevent Render Sleep (Cold Starts)**: Use Render's paid **Starter** instance during the live registration window, **OR** on the Free tier set up a free uptime monitor (e.g. UptimeRobot) pinging `https://<your-render-service>.onrender.com/api/health` every **5 minutes** (`/api/health` runs only a lightweight primary-key ping and is excluded from all rate limits).
-   - Add the Backend environment variables (`NODE_ENV=production`, `ALLOWED_ORIGINS=https://ragnarok.velomvisuals.com`, `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET`, `SUPPORT_EMAIL=hello@velomvisuals.com`, and optionally `FF_LOOKUP_URL`).
+   - Add the Backend environment variables (`NODE_ENV=production`, `ALLOWED_ORIGINS=https://ragnarok.velomvisuals.com`, `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, optional `REGISTRATION_TOKEN_SECRET`, and `SUPPORT_EMAIL=hello@velomvisuals.com`).
 2. Deploy Frontend on Vercel:
    - Import the repo (`Framework Preset: Vite`, `Build Command: npm run build`, `Output Directory: dist`).
    - **Replace `RENDER_URL` in [`vercel.json`](./vercel.json)** (both in the `/api/(.*)` rewrite destination AND in the `Content-Security-Policy` `connect-src` header) with your exact Render hostname (for example `ragnarok-api.onrender.com`). Vercel builds (`VERCEL=1`) and builds with `VITE_API_URL` set will **fail loudly** if `RENDER_URL` has not been replaced.
    - Set `VITE_API_URL=https://<your-render-service>.onrender.com` (no trailing slash) along with the other Frontend environment variables so all frontend requests target your Render API directly.
    - `vercel.json` excludes `/api` from the SPA fallback (`(?!api|...)`) and sends strict security headers (`Content-Security-Policy`, `Strict-Transport-Security`, `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`, `Permissions-Policy`). If you ever need to diagnose a third-party domain change after deploying, temporarily rename the header key to `Content-Security-Policy-Report-Only` and inspect DevTools Console.
-   - **Post-deploy manual test**: after deploying, hard-refresh and verify Home (`/`), Register Steps 1–4 + Razorpay Checkout + Digital Entry Pass PNG download (`/register`), Leaderboard (`/leaderboard`), Live Arena YouTube embed & Captain Vault login (`/live`), Rules (`/rules`), About (`/about`), and Admin (`/admin`).
+   - **Post-deploy manual test**: after deploying, hard-refresh and verify Home (`/`), Register Steps 1–4 + UPI QR + UTR submission (`/register`), Squad Status & Digital Entry Pass PNG download (`/status`), Leaderboard (`/leaderboard`), Live Arena YouTube embed & Captain Vault login (`/live`), Rules (`/rules`), About (`/about`), and Admin (`/admin`).
 
 ## 3B. Deploying Option A (All-in-One on Vercel Serverless — Not Recommended)
-> **Not recommended:** request body limit breaks screenshot uploads, and rate limits are per-instance.
-> Vercel Serverless Functions enforce a ~4.5 MB request payload limit (which breaks multi-file screenshot uploads to `/api/players/upload-proofs`) and use isolated per-instance memory (so `express-rate-limit` counters reset across cold starts and concurrent instances).
+> **Not recommended:** rate limits use isolated per-instance memory across cold starts.
+> Prefer Render (`render.yaml`) so `express-rate-limit` counters stay consistent across requests on a single persistent process.
 
 If you only need a temporary preview without Render:
 1. Push the repository to GitHub/GitLab.
@@ -154,24 +152,14 @@ If you only need a temporary preview without Render:
 
 ---
 
-## 5. Razorpay Live Keys & Webhook Setup
-1. Complete Razorpay KYC and switch the Dashboard toggle from **Test Mode** to **Live Mode**.
-2. Go to **Account & Settings → API Keys → Generate Live Key** and update `VITE_RAZORPAY_KEY_ID`, `RAZORPAY_KEY_ID`, and `RAZORPAY_KEY_SECRET`.
-3. Go to **Account & Settings → Webhooks → + Add New Webhook**:
-   - **Webhook URL**: `https://<your-render-service>.onrender.com/api/payment/webhook` (if Express is hosted on Render) or `https://ragnarok.velomvisuals.com/api/payment/webhook` (if using Vercel Serverless `/api` or Vercel `/api/*` rewrites).
-   - **Secret**: Generate a strong secret and save it as `RAZORPAY_WEBHOOK_SECRET`.
-   - **Active Events**: Check `payment.captured` and `order.paid`.
-
-### Manual Payment Page Fallback (`PAYMENT_PAGE_URL`)
-Standard Razorpay Checkout is **ON by default**. Only enable the Razorpay Payment Page fallback (`https://rzp.io/rzp/DhVloQn3`, configured in `src/config/event.ts` as `PAYMENT_PAGE_URL`) if Razorpay Checkout is unavailable or blocked:
-
-1. **Apply DB schema update**: Run `supabase/migrations/005_manual_payment_fallback.sql` (or updated `supabase/setup.sql`) in Supabase SQL Editor.
-2. **Switch fallback ON**: Sign in at `/admin` → **Settings** tab → check **"Use manual payment page"** → **Save Settings**.
-   - While ON, new registrations get an `RGN-XXXXX` Squad Code immediately and a `48`-hour `expires_at` window (squads that click **"I've paid"** are protected from auto-cleanup).
-3. **Configure the Razorpay Payment Page**: Add an input field (e.g. **"Squad Code"**) on the Payment Page so captains paste their `RGN-XXXXX` code during payment.
-4. **Reconcile & confirm**:
-   - **Automatic (via Webhook)**: If Razorpay sends a valid `payment.captured` webhook containing an unambiguous `RGN-XXXXX` code in `notes` and an exact amount of `14900` paise (₹149), `/api/payment/webhook` confirms the squad automatically and logs the raw event.
-   - **Manual (`/admin` → Payments tab)**: Open **Pending manual payments**, look up the `RGN-XXXXX` Squad Code in **Razorpay Dashboard → Transactions / Payment Pages**, copy the verified `pay_...` Payment ID, paste it into the squad row, and click **Mark as paid** (or **Reject / ask to re-pay** if no valid ₹149 payment exists). Keep **Use manual payment page** unchecked once normal Checkout is restored.
+## 5. Direct UPI QR Setup & Admin Verification
+1. Set your live `UPI_ID` and `UPI_PAYEE_NAME` (`"Velom Visuals"`) in [`src/config/event.ts`](./src/config/event.ts). Never add a bank account number anywhere on the site.
+2. *(Optional)* Place a static fallback QR image at `public/images/upi-qr.png` if you want a printable/merchant QR shown alongside the browser-generated dynamic QR.
+3. **Apply DB schema updates**: Run `supabase/migrations/009_upi_qr_payments.sql` (or updated `supabase/setup.sql`) in Supabase SQL Editor.
+4. **How verification works**:
+   - Step 4 of `/register` immediately saves the squad (`pending_payment`, `RGN-XXXXX` code, 48-hour hold) and displays a browser-generated `upi://pay` QR (`am=149.00&tn=RGN-XXXXX`).
+   - After paying `₹149`, the captain enters their 12-digit UTR (and optional payer note), which submits `POST /api/payment/submit-utr` and marks the squad `under_review` (never auto-deleted).
+   - Organizers open `/admin` → **Payments** tab to match the UTR and `RGN-XXXXX` code against the bank statement and click **Confirm** (entering actual rupees received; mismatches require **Reject** or **Confirm anyway** + note) or **Reject** (with a required reason so the captain can resubmit a corrected UTR on `/status`).
 
 ---
 
@@ -188,9 +176,9 @@ Standard Razorpay Checkout is **ON by default**. Only enable the Razorpay Paymen
 ---
 
 ## 7. Pre-Launch Test Checklist
-- [ ] **Full registration (Razorpay Test Mode)**: Complete Steps 1–4 on `/register`, pay ₹149 with Razorpay test UPI/card, verify `squads.status = 'confirmed'`, `payments.status = 'paid'`, and `RGN-XXXXX` code is issued.
-- [ ] **Digital Entry Pass & QR**: Download the PNG entry pass on the success screen; scan the QR code to confirm it opens `/status/:squadCode`.
-- [ ] **Duplicate attempts blocked**: Try registering again with (a) same squad name (different casing), (b) same captain phone, and (c) an existing Free Fire UID — verify HTTP `409` error messages display cleanly.
+- [ ] **Full registration (UPI QR + Admin Verify)**: Complete Steps 1–4 on `/register`, verify QR & `RGN-XXXXX` code appear, submit a test 12-digit UTR, confirm it in `/admin` → **Payments**, and verify `/status/:squadCode` unlocks the entry pass (`squads.status = 'confirmed'`, `payments.status = 'paid'`).
+- [ ] **Digital Entry Pass & QR**: Download the PNG entry pass on the `/status` screen; scan the QR code to confirm it opens `/status/:squadCode`.
+- [ ] **Duplicate attempts blocked**: Try registering again with (a) same squad name (different casing), (b) same captain phone, (c) an existing active player mobile, and (d) an already-submitted 12-digit UTR — verify HTTP `409` error messages display cleanly.
 - [ ] **Deadline & capacity lock**: Temporarily set `settings.registration_open = false` (or `max_squads = 1` with 1 confirmed squad) and verify `/register` immediately shows **"Registrations Closed"**. Restore values afterward.
 - [ ] **Captain Room Vault (`/live`)**: Create a fixture in `/admin` with a Room ID/Password for two confirmed squads; sign in on `/live` as one of those captains (Magic Link) and verify ONLY their match credentials appear; confirm an unauthenticated `curl` to `public_match_schedule` never includes `room_id` or `room_password`.
 - [ ] **Admin flow (`/admin`)**: Test non-admin redirect to `/`, login as admin, view overview chart, filter/search squads, update status & notes, export Squads & Players CSV, publish/edit an announcement, and enter a match winner to confirm `/leaderboard` updates live.

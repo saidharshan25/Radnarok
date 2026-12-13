@@ -107,8 +107,8 @@ export function HeroSection() {
               </div>
 
               <p className="hero-note mt-4 border-t border-white/10 pt-3 text-[11px] leading-relaxed text-muted sm:mt-5 sm:pt-4 sm:text-xs">
-                Secure checkout via Razorpay. Your slot is confirmed instantly after payment
-                verification.
+                Pay ₹149 directly by UPI QR to Velom Visuals and submit your 12-digit UTR.
+                Verification can take a few hours.
               </p>
             </div>
           </div>
