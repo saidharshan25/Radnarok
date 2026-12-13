@@ -49,7 +49,7 @@ test('SEC-01 & SEC-09: firebase.json configures security headers, CSP, concrete 
   assert.ok(csp.includes('https://fonts.gstatic.com'));
   assert.ok(csp.includes('https://www.youtube.com'));
   assert.ok(csp.includes('https://www.youtube-nocookie.com'));
-  assert.ok(csp.includes('https://ragnarok-api.onrender.com'));
+  assert.ok(csp.includes('https://ragnarok-api-9lak.onrender.com'));
   assert.equal(csp.includes('RENDER_URL'), false, 'CSP must not keep the RENDER_URL placeholder');
 
   for (const privRoute of [
@@ -97,7 +97,7 @@ test('SEC-09: checkFirebasePlaceholder passes on the repo firebase.json and flag
       JSON.stringify({
         hosting: {
           public: 'dist',
-          headers: [{ source: '**', headers: [{ key: 'Content-Security-Policy', value: "connect-src 'self' https://ragnarok-api.onrender.com" }] }],
+          headers: [{ source: '**', headers: [{ key: 'Content-Security-Policy', value: "connect-src 'self' https://ragnarok-api-9lak.onrender.com" }] }],
         },
       })
     );
