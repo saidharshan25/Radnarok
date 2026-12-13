@@ -288,3 +288,68 @@ test('SEC-03.2: concurrent confirm calls on the same last-slot payment remain id
     server.close();
   }
 });
+
+test('SEC-03.4: confirming a receipt for an already-admitted squad reconciles the payment instead of returning 409', async () => {
+  const now = new Date().toISOString();
+  const payId = '11111111-1111-4111-8111-00000000000d';
+  const mock = createConcurrentMockSupabase({
+    maxSquads: 32,
+    squads: [
+      {
+        id: 'sq-admitted',
+        squad_code: 'RGN-ADMIT',
+        squad_name: 'Admitted Squad',
+        captain_email: 'admitted@test.local',
+        captain_phone: '9000000020',
+        is_test: true,
+        status: 'confirmed',
+        manual_payment_status: 'under_review',
+      },
+    ],
+    players: [],
+    payments: [
+      {
+        id: payId,
+        squad_id: 'sq-admitted',
+        razorpay_order_id: null,
+        razorpay_payment_id: null,
+        utr: '412345678904',
+        payment_method: 'upi_qr',
+        amount: 14900,
+        status: 'submitted',
+        submitted_at: now,
+        verified_at: null,
+        created_at: now,
+      },
+    ],
+  });
+
+  const app = createApp({ supabaseClient: mock as unknown as SupabaseClient });
+  const server = app.listen(0);
+  const addr = server.address();
+  assert.ok(addr && typeof addr === 'object');
+  const base = `http://127.0.0.1:${addr.port}`;
+  const adminHeaders = { 'Content-Type': 'application/json', Authorization: 'Bearer admin-jwt' };
+
+  try {
+    const res = await fetch(`${base}/api/admin/payments/${payId}/confirm`, {
+      method: 'POST',
+      headers: adminHeaders,
+      body: JSON.stringify({ amount_received: 149 }),
+    });
+
+    assert.equal(res.status, 200);
+    const json = (await res.json()) as { ok: boolean; reconciled?: boolean; payment?: TableRow };
+    assert.equal(json.ok, true);
+    assert.equal(json.reconciled, true);
+    assert.equal(json.payment?.status, 'paid');
+    assert.equal(json.payment?.amount_received, 149);
+    assert.equal(json.payment?.confirmed_by, 'admin@velomvisuals.com');
+
+    // Receipt reconciliation must never change the squad's already-confirmed slot.
+    assert.equal(mock.tables.squads.filter((s) => s.status === 'confirmed').length, 1);
+    assert.equal(mock.tables.squads[0].manual_payment_status, 'confirmed');
+  } finally {
+    server.close();
+  }
+});

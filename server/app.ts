@@ -3051,6 +3051,59 @@ export function createApp(deps?: CreateAppDeps) {
         return;
       }
 
+      // An admin can admit a squad from the Squads tab while its UPI receipt is still
+      // under review. When that happens the squad is already "confirmed" but the payment
+      // row is still "submitted", so confirming the receipt must only record it instead
+      // of failing with a confusing 409.
+      const reconcilablePaymentStatuses = new Set(['submitted', 'created', 'authorized']);
+
+      if (squad.status === 'confirmed' && reconcilablePaymentStatuses.has(String(payment.status))) {
+        const nowIso = new Date().toISOString();
+        const { data: reconciledPayment, error: reconcilePayErr } = await supabase
+          .from('payments')
+          .update({
+            status: 'paid',
+            amount_received: amountReceived,
+            confirmed_by: adminEmail,
+            confirmed_at: nowIso,
+            verified_at: payment.verified_at ?? nowIso,
+          })
+          .eq('id', payment.id)
+          .select('*')
+          .single();
+
+        if (reconcilePayErr) {
+          logSupabaseError('admin reconcile receipt for confirmed squad', reconcilePayErr);
+          res.status(500).json({
+            error: 'Unable to record this receipt for the already-confirmed squad.',
+          });
+          return;
+        }
+
+        const { data: reconciledSquad, error: reconcileSquadErr } = await supabase
+          .from('squads')
+          .update({
+            manual_payment_status: 'confirmed',
+            ...(note ? { admin_notes: note } : {}),
+          })
+          .eq('id', squad.id)
+          .select('*')
+          .maybeSingle();
+
+        if (reconcileSquadErr) {
+          // The receipt is already recorded; surface the warning without failing the request.
+          logSupabaseError('admin reconcile squad manual payment status', reconcileSquadErr);
+        }
+
+        res.json({
+          ok: true,
+          reconciled: true,
+          squad: reconciledSquad ?? squad,
+          payment: reconciledPayment,
+        });
+        return;
+      }
+
       if (squad.status !== 'pending_payment') {
         res.status(409).json({ error: `Squad cannot be confirmed in status "${squad.status}".` });
         return;

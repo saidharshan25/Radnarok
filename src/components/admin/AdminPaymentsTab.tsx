@@ -379,6 +379,8 @@ export function AdminPaymentsTab({
               const utrKey = (p.utr ?? '').trim().toLowerCase();
               const utrReused = Boolean(utrKey && (utrCounts.get(utrKey) ?? 0) > 1);
               const rowNoSlot = noSlotLeft && sq?.status !== 'confirmed';
+              const receiptNeedsReconcile =
+                sq?.status === 'confirmed' && p.status !== 'paid' && p.status !== 'captured';
               const submittedIso = p.submitted_at || p.created_at;
               const staleOver24h =
                 nowMs - new Date(submittedIso).getTime() > 24 * 60 * 60 * 1000;
@@ -410,11 +412,16 @@ export function AdminPaymentsTab({
                       </div>
 
                       {/* Warnings */}
-                      {(utrReused || rowNoSlot || staleOver24h) && (
+                      {(utrReused || rowNoSlot || staleOver24h || receiptNeedsReconcile) && (
                         <div className="flex flex-wrap gap-2">
                           {utrReused && <Badge variant="orange">Warning: UTR reused</Badge>}
                           {rowNoSlot && <Badge variant="orange">Warning: No slot left</Badge>}
                           {staleOver24h && <Badge variant="yellow">Warning: Submitted &gt; 24h ago</Badge>}
+                          {receiptNeedsReconcile && (
+                            <Badge variant="frost">
+                              Squad already admitted — Confirm records the receipt
+                            </Badge>
+                          )}
                         </div>
                       )}
 
