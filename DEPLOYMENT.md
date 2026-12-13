@@ -106,6 +106,7 @@
 | `SUPABASE_SERVICE_ROLE_KEY` | `<service-role-key>` | **SECRET** |
 | `REGISTRATION_TOKEN_SECRET` | `<optional-random-hmac-secret>` (falls back to `SUPABASE_SERVICE_ROLE_KEY` if omitted) | **SECRET** |
 | `SUPPORT_EMAIL` | `hello@velomvisuals.com` | Config |
+| `UPI_ID` | `<optional-vpa-override>` (defaults to `src/config/event.ts` when unset) | Config |
 
 > Never prefix `SUPABASE_SERVICE_ROLE_KEY` or `REGISTRATION_TOKEN_SECRET` with `VITE_`.
 > Note: `VITE_RAZORPAY_KEY_ID`, `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET`, and `FF_LOOKUP_URL` are no longer used and can be deleted from Render & Vercel.
@@ -120,7 +121,7 @@ You can create the Render backend directly from the repo using [`render.yaml`](.
    - **Build Command**: `npm install` (`tsx` is in `dependencies`, so `NODE_ENV=production` installs still include it).
    - **Start Command**: `npx tsx server/index.ts`
    - **Prevent Render Sleep (Cold Starts)**: Use Render's paid **Starter** instance during the live registration window, **OR** on the Free tier set up a free uptime monitor (e.g. UptimeRobot) pinging `https://<your-render-service>.onrender.com/api/health` every **5 minutes** (`/api/health` runs only a lightweight primary-key ping and is excluded from all rate limits).
-   - Add the Backend environment variables (`NODE_ENV=production`, `ALLOWED_ORIGINS=https://ragnarok.velomvisuals.com`, `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, optional `REGISTRATION_TOKEN_SECRET`, and `SUPPORT_EMAIL=hello@velomvisuals.com`).
+   - Add the Backend environment variables (`NODE_ENV=production`, `ALLOWED_ORIGINS=https://ragnarok.velomvisuals.com`, `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `SUPPORT_EMAIL=hello@velomvisuals.com`, optional `REGISTRATION_TOKEN_SECRET`, and optional `UPI_ID`).
 2. Deploy Frontend on Vercel:
    - Import the repo (`Framework Preset: Vite`, `Build Command: npm run build`, `Output Directory: dist`).
    - **Replace `RENDER_URL` in [`vercel.json`](./vercel.json)** (both in the `/api/(.*)` rewrite destination AND in the `Content-Security-Policy` `connect-src` header) with your exact Render hostname (for example `ragnarok-api.onrender.com`). Vercel builds (`VERCEL=1`) and builds with `VITE_API_URL` set will **fail loudly** if `RENDER_URL` has not been replaced.
