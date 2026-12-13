@@ -1,6 +1,6 @@
 import { buildCsv } from './csvFormat';
 
-export { buildCsv, sanitizeCsvCell } from './csvFormat';
+export { buildCsv, formatCsvPhoneCell, sanitizeCsvCell } from './csvFormat';
 
 export function downloadCsv(
   filename: string,

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { buildCsv, sanitizeCsvCell } from '../../src/lib/csvFormat.js';
+import { buildCsv, formatCsvPhoneCell, sanitizeCsvCell } from '../../src/lib/csvFormat.js';
 
 test('SEC-04: sanitizeCsvCell prefixes formula triggers with single quote and escapes quotes', () => {
   assert.equal(sanitizeCsvCell('=CMD|" /C calc"!A0'), `"'=CMD|"" /C calc""!A0"`);
@@ -23,5 +23,22 @@ test('SEC-04: buildCsv neutralizes injected formulas across squads, players, and
   assert.equal(
     csv,
     `"Squad Code","Squad Name","Captain Name","Admin Notes","Amount INR"\n"RGN-4F7K2","'=IMPORTXML(""https://evil.example"")","'+Captain","'@admin","149"`
+  );
+});
+
+test('SEC-04: formatCsvPhoneCell keeps player mobiles as text without dropping leading zeros while preserving formula protection', () => {
+  assert.equal(formatCsvPhoneCell('9876543210'), "'9876543210");
+  assert.equal(formatCsvPhoneCell('0123456789'), "'0123456789");
+  assert.equal(formatCsvPhoneCell('=CMD()'), "'=CMD()");
+  assert.equal(formatCsvPhoneCell(''), '');
+  assert.equal(formatCsvPhoneCell(null), '');
+
+  const csv = buildCsv(
+    ['Squad Code', 'Role', 'Player Name', 'Mobile', 'Email', 'Contact Checked'],
+    [['RGN-4F7K2', 'player', '=EVIL()', formatCsvPhoneCell('9876543210'), 'player@example.com', 'yes']]
+  );
+  assert.equal(
+    csv,
+    `"Squad Code","Role","Player Name","Mobile","Email","Contact Checked"\n"RGN-4F7K2","player","'=EVIL()","'9876543210","player@example.com","yes"`
   );
 });

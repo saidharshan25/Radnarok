@@ -11,6 +11,17 @@ export function sanitizeCsvCell(value: string | number | null | undefined): stri
   return `"${safe.replace(/"/g, '""')}"`;
 }
 
+/**
+ * Formats a mobile/phone number as explicit text for Excel/Sheets CSV imports
+ * (leading single quote prevents scientific notation and dropped leading zeros)
+ * while remaining compatible with sanitizeCsvCell formula-injection neutralization.
+ */
+export function formatCsvPhoneCell(value: string | null | undefined): string {
+  const raw = value === null || value === undefined ? '' : String(value).trim();
+  if (!raw) return '';
+  return raw.startsWith("'") ? raw : `'${raw}`;
+}
+
 export function buildCsv(
   headers: string[],
   rows: Array<Array<string | number | null | undefined>>

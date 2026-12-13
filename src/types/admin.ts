@@ -3,11 +3,10 @@ export type SquadStatus = 'pending_payment' | 'confirmed' | 'cancelled' | 'disqu
 export interface AdminPlayer {
   id: string;
   squad_id: string;
-  ign: string;
-  ff_uid: string;
+  player_name: string | null;
+  player_phone: string | null;
+  player_email: string | null;
   role: 'player' | 'substitute';
-  proof_url?: string | null;
-  proof_signed_url?: string | null;
   verified: boolean;
 }
 

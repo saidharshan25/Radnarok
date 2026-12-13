@@ -1,19 +1,23 @@
 import { useMemo, useState } from 'react';
 import {
   AlertTriangle,
+  Check,
   CheckCircle2,
   ChevronDown,
+  Copy,
   Download,
-  ExternalLink,
   KeyRound,
+  Mail,
+  MessageCircle,
+  Phone,
   RefreshCw,
   Save,
   Search,
+  Square,
   Users,
-  XCircle,
 } from 'lucide-react';
 import type { AdminPlayer, AdminSquad, SquadStatus } from '../../types/admin';
-import { downloadCsv } from '../../lib/csv';
+import { downloadCsv, formatCsvPhoneCell } from '../../lib/csv';
 import { Badge, Card } from '../ui';
 
 interface AdminSquadsTabProps {
@@ -39,6 +43,12 @@ const STATUS_BADGE: Record<SquadStatus, 'live' | 'yellow' | 'orange' | 'neutral'
   cancelled: 'neutral',
 };
 
+function toWhatsAppUrl(phone: string): string {
+  const digits = phone.replace(/\D/g, '');
+  if (digits.length === 10) return `https://wa.me/91${digits}`;
+  return `https://wa.me/${digits}`;
+}
+
 export function AdminSquadsTab({
   squads,
   players,
@@ -56,6 +66,7 @@ export function AdminSquadsTab({
   const [retryingLoginId, setRetryingLoginId] = useState<string | null>(null);
   const [backfilling, setBackfilling] = useState(false);
   const [backfillSummary, setBackfillSummary] = useState<string | null>(null);
+  const [copiedKey, setCopiedKey] = useState<string | null>(null);
 
   const playersBySquad = useMemo(() => {
     const map = new Map<string, AdminPlayer[]>();
@@ -79,11 +90,24 @@ export function AdminSquadsTab({
         sq.captain_phone.toLowerCase().includes(q) ||
         sq.captain_email.toLowerCase().includes(q) ||
         sqPlayers.some(
-          (p) => p.ign.toLowerCase().includes(q) || p.ff_uid.toLowerCase().includes(q)
+          (p) =>
+            (p.player_name ?? '').toLowerCase().includes(q) ||
+            (p.player_phone ?? '').toLowerCase().includes(q) ||
+            (p.player_email ?? '').toLowerCase().includes(q)
         )
       );
     });
   }, [squads, statusFilter, search, playersBySquad]);
+
+  const handleCopy = async (key: string, value: string) => {
+    try {
+      await navigator.clipboard.writeText(value);
+      setCopiedKey(key);
+      window.setTimeout(() => setCopiedKey((prev) => (prev === key ? null : prev)), 2000);
+    } catch {
+      // Ignore clipboard error
+    }
+  };
 
   const handleStatusChange = async (squadId: string, status: SquadStatus) => {
     setSavingId(squadId);
@@ -162,8 +186,8 @@ export function AdminSquadsTab({
         s.squad_name,
         s.status,
         s.captain_name,
-        s.captain_phone,
-        s.captain_whatsapp,
+        formatCsvPhoneCell(s.captain_phone),
+        formatCsvPhoneCell(s.captain_whatsapp),
         s.captain_email,
         s.admin_notes ?? '',
         s.created_at,
@@ -175,7 +199,16 @@ export function AdminSquadsTab({
     const squadMap = new Map(squads.map((s) => [s.id, s]));
     downloadCsv(
       'ragnarok-players.csv',
-      ['Squad Code', 'Squad Name', 'Squad Status', 'Role', 'IGN', 'Free Fire UID', 'Verified'],
+      [
+        'Squad Code',
+        'Squad Name',
+        'Squad Status',
+        'Role',
+        'Player Name',
+        'Mobile',
+        'Email',
+        'Contact Checked',
+      ],
       players.map((p) => {
         const sq = squadMap.get(p.squad_id);
         return [
@@ -183,8 +216,9 @@ export function AdminSquadsTab({
           sq?.squad_name ?? '',
           sq?.status ?? '',
           p.role,
-          p.ign,
-          p.ff_uid,
+          p.player_name ?? '',
+          formatCsvPhoneCell(p.player_phone),
+          p.player_email ?? '',
           p.verified ? 'yes' : 'no',
         ];
       })
@@ -202,7 +236,7 @@ export function AdminSquadsTab({
               <input
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
-                placeholder="Search squad, code, captain, phone, IGN, or UID…"
+                placeholder="Search squad, code, captain, phone, or player…"
                 className="w-full bg-transparent px-2.5 py-2.5 text-sm text-white placeholder:text-muted focus:outline-none"
               />
             </div>
@@ -266,8 +300,8 @@ export function AdminSquadsTab({
         ) : (
           filtered.map((sq) => {
             const sqPlayers = playersBySquad.get(sq.id) ?? [];
-            const pendingVerifyCount = sqPlayers.filter((p) => !p.verified).length;
-            const allVerified = sqPlayers.length > 0 && pendingVerifyCount === 0;
+            const uncheckedCount = sqPlayers.filter((p) => !p.verified).length;
+            const allChecked = sqPlayers.length > 0 && uncheckedCount === 0;
             const isExpanded = expandedId === sq.id;
             const currentNotes = notesDraft[sq.id] ?? sq.admin_notes ?? '';
 
@@ -283,10 +317,10 @@ export function AdminSquadsTab({
                         {sq.squad_name}
                       </span>
                       <Badge variant={STATUS_BADGE[sq.status]}>{sq.status}</Badge>
-                      <Badge variant={allVerified ? 'live' : 'yellow'}>
-                        {allVerified
-                          ? 'All players verified'
-                          : `${pendingVerifyCount} pending`}
+                      <Badge variant={allChecked ? 'live' : 'neutral'}>
+                        {allChecked
+                          ? 'Contacts checked'
+                          : `${sqPlayers.length - uncheckedCount}/${sqPlayers.length} checked`}
                       </Badge>
                       {sq.status === 'confirmed' && !sq.is_test && !sq.captain_auth_user_id && (
                         <button
@@ -345,81 +379,113 @@ export function AdminSquadsTab({
                 {isExpanded && (
                   <div className="mt-4 space-y-4 border-t border-white/[0.07] pt-4">
                     <div className="space-y-3">
-                      {sqPlayers.map((p) => (
-                        <div
-                          key={p.id}
-                          className="grid items-center gap-4 rounded-xl border border-white/[0.07] bg-white/[0.02] p-3.5 sm:grid-cols-12"
-                        >
-                          {/* Player IGN & UID */}
-                          <div className="sm:col-span-4">
-                            <div className="flex items-center gap-2">
+                      {sqPlayers.map((p) => {
+                        const phone = p.player_phone ?? '';
+                        const email = p.player_email ?? '';
+                        const phoneCopyKey = `${p.id}-phone`;
+                        const emailCopyKey = `${p.id}-email`;
+
+                        return (
+                          <div
+                            key={p.id}
+                            className="grid items-center gap-3 rounded-xl border border-white/[0.07] bg-white/[0.02] p-3.5 sm:grid-cols-12"
+                          >
+                            {/* Player Name & Role */}
+                            <div className="sm:col-span-3">
                               <span
                                 className={
                                   p.role === 'substitute'
-                                    ? 'text-[10px] font-medium tracking-[0.08em] text-zinc-300 uppercase'
+                                    ? 'text-[10px] font-medium tracking-[0.08em] text-[#FFE600] uppercase'
                                     : 'text-[10px] font-medium tracking-[0.08em] text-muted uppercase'
                                 }
                               >
                                 {p.role}
                               </span>
-                              <Badge variant={p.verified ? 'live' : 'neutral'}>
-                                {p.verified ? 'Verified' : 'Pending'}
-                              </Badge>
+                              <div className="mt-0.5 text-sm font-medium text-white">
+                                {p.player_name || '—'}
+                              </div>
                             </div>
-                            <div className="mt-1 text-sm font-medium text-white">{p.ign}</div>
-                            <div className="font-mono text-xs text-muted">UID: {p.ff_uid}</div>
-                          </div>
 
-                          {/* Screenshot Proof */}
-                          <div className="sm:col-span-4">
-                            {p.proof_signed_url ? (
-                              <a
-                                href={p.proof_signed_url}
-                                target="_blank"
-                                rel="noreferrer"
-                                className="group inline-flex items-center gap-2.5"
+                            {/* Mobile + Copy + WhatsApp */}
+                            <div className="flex flex-wrap items-center gap-2 sm:col-span-3">
+                              {phone ? (
+                                <>
+                                  <button
+                                    type="button"
+                                    onClick={() => void handleCopy(phoneCopyKey, phone)}
+                                    title="Copy mobile number"
+                                    className="inline-flex items-center gap-1.5 rounded-md border border-white/10 bg-white/[0.03] px-2.5 py-1.5 font-mono text-xs text-zinc-200 transition-colors hover:border-white/25 hover:text-white"
+                                  >
+                                    <Phone className="h-3 w-3 text-muted" />
+                                    {phone}
+                                    {copiedKey === phoneCopyKey ? (
+                                      <Check className="h-3 w-3 text-emerald-300" />
+                                    ) : (
+                                      <Copy className="h-3 w-3 text-muted" />
+                                    )}
+                                  </button>
+                                  <a
+                                    href={toWhatsAppUrl(phone)}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    title={`Message ${p.player_name || 'player'} on WhatsApp`}
+                                    className="inline-flex items-center gap-1 rounded-md border border-emerald-500/25 bg-emerald-500/10 px-2.5 py-1.5 text-[11px] font-medium text-emerald-300 transition-colors hover:bg-emerald-500/20"
+                                  >
+                                    <MessageCircle className="h-3 w-3" />
+                                    WhatsApp
+                                  </a>
+                                </>
+                              ) : (
+                                <span className="text-xs text-muted">No mobile</span>
+                              )}
+                            </div>
+
+                            {/* Email + Copy */}
+                            <div className="sm:col-span-4">
+                              {email ? (
+                                <button
+                                  type="button"
+                                  onClick={() => void handleCopy(emailCopyKey, email)}
+                                  title="Copy email address"
+                                  className="inline-flex max-w-full items-center gap-1.5 rounded-md border border-white/10 bg-white/[0.03] px-2.5 py-1.5 text-xs text-zinc-200 transition-colors hover:border-white/25 hover:text-white"
+                                >
+                                  <Mail className="h-3 w-3 shrink-0 text-muted" />
+                                  <span className="truncate">{email}</span>
+                                  {copiedKey === emailCopyKey ? (
+                                    <Check className="h-3 w-3 shrink-0 text-emerald-300" />
+                                  ) : (
+                                    <Copy className="h-3 w-3 shrink-0 text-muted" />
+                                  )}
+                                </button>
+                              ) : (
+                                <span className="text-xs text-muted">No email</span>
+                              )}
+                            </div>
+
+                            {/* Optional "Contact checked" tick */}
+                            <div className="flex sm:col-span-2 sm:justify-end">
+                              <button
+                                type="button"
+                                disabled={verifyingPlayerId === p.id}
+                                onClick={() => handlePlayerVerify(p.id, !p.verified)}
+                                aria-pressed={p.verified}
+                                className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-2 text-xs font-medium transition-colors disabled:opacity-40 ${
+                                  p.verified
+                                    ? 'border-emerald-500/30 bg-emerald-500/15 text-emerald-300 hover:bg-emerald-500/25'
+                                    : 'border-white/10 bg-white/[0.03] text-zinc-300 hover:border-white/25 hover:text-white'
+                                }`}
                               >
-                                <img
-                                  src={p.proof_signed_url}
-                                  alt={`${p.ign} profile screenshot`}
-                                  loading="lazy"
-                                  className="h-16 w-28 rounded-md border border-white/10 object-cover transition group-hover:border-white/30"
-                                />
-                                <span className="inline-flex items-center gap-1 text-xs font-medium text-zinc-300 group-hover:text-white">
-                                  View
-                                  <ExternalLink className="h-3 w-3" />
-                                </span>
-                              </a>
-                            ) : (
-                              <span className="text-xs text-muted">
-                                {p.proof_url ? 'Signed URL unavailable' : 'No screenshot uploaded'}
-                              </span>
-                            )}
+                                {p.verified ? (
+                                  <CheckCircle2 className="h-3.5 w-3.5" />
+                                ) : (
+                                  <Square className="h-3.5 w-3.5" />
+                                )}
+                                Contact checked
+                              </button>
+                            </div>
                           </div>
-
-                          {/* Verify / Reject Buttons */}
-                          <div className="flex flex-wrap gap-2 sm:col-span-4 sm:justify-end">
-                            <button
-                              type="button"
-                              disabled={verifyingPlayerId === p.id || p.verified}
-                              onClick={() => handlePlayerVerify(p.id, true)}
-                              className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-500/25 bg-emerald-500/10 px-3 py-2 text-xs font-medium text-emerald-300 transition-colors hover:bg-emerald-500/20 disabled:opacity-40"
-                            >
-                              <CheckCircle2 className="h-3.5 w-3.5" />
-                              Verify
-                            </button>
-                            <button
-                              type="button"
-                              disabled={verifyingPlayerId === p.id || !p.verified}
-                              onClick={() => handlePlayerVerify(p.id, false)}
-                              className="inline-flex items-center gap-1.5 rounded-lg border border-red-500/25 bg-red-500/10 px-3 py-2 text-xs font-medium text-red-300 transition-colors hover:bg-red-500/20 disabled:opacity-40"
-                            >
-                              <XCircle className="h-3.5 w-3.5" />
-                              Reject
-                            </button>
-                          </div>
-                        </div>
-                      ))}
+                        );
+                      })}
                     </div>
 
                     <div className="flex flex-col gap-2 sm:flex-row">
