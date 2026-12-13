@@ -178,8 +178,8 @@ test('SEC-03.1 & 03.3: two concurrent confirmations with 1 slot left confirm onl
       { id: 'sq-race-b', squad_code: 'TMP-RACEB', squad_name: 'Race Beta', captain_email: 'b@test.local', captain_phone: '9000000003', is_test: true, status: 'pending_payment' },
     ],
     players: [
-      { id: 'pl-a1', squad_id: 'sq-race-a', ign: 'A1', ff_uid: '11111111', role: 'player' },
-      { id: 'pl-b1', squad_id: 'sq-race-b', ign: 'B1', ff_uid: '22222222', role: 'player' },
+      { id: 'pl-a1', squad_id: 'sq-race-a', player_name: 'Alpha One', player_phone: '9111111101', player_email: 'a1@test.local', role: 'player' },
+      { id: 'pl-b1', squad_id: 'sq-race-b', player_name: 'Beta One', player_phone: '9222222201', player_email: 'b1@test.local', role: 'player' },
     ],
     payments: [
       { id: 'pay-a', squad_id: 'sq-race-a', razorpay_order_id: 'ord_race_a', razorpay_payment_id: null, amount: 14900, status: 'created', verified_at: null, created_at: now },
@@ -270,7 +270,7 @@ test('SEC-03.2: simultaneous webhook and verify for the same last-slot payment s
       { id: 'sq-same', squad_code: 'TMP-SAME1', squad_name: 'Same Payment Squad', captain_email: 's@test.local', captain_phone: '9000000010', is_test: true, status: 'pending_payment' },
     ],
     players: [
-      { id: 'pl-s1', squad_id: 'sq-same', ign: 'S1', ff_uid: '33333333', role: 'player' },
+      { id: 'pl-s1', squad_id: 'sq-same', player_name: 'Same One', player_phone: '9333333301', player_email: 's1@test.local', role: 'player' },
     ],
     payments: [
       { id: 'pay-same', squad_id: 'sq-same', razorpay_order_id: 'ord_same_1', razorpay_payment_id: null, amount: 14900, status: 'created', verified_at: null, created_at: now },

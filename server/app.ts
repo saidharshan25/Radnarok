@@ -6,13 +6,10 @@ import cors from 'cors';
 import express, { type NextFunction, type Request, type Response } from 'express';
 import { rateLimit } from 'express-rate-limit';
 import helmet from 'helmet';
-import multer from 'multer';
 import Razorpay from 'razorpay';
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { detectImageMagic, stripImageMetadata } from './lib/imageSecurity.js';
 import { issueRegistrationToken, verifyRegistrationToken } from './lib/registrationToken.js';
 import { getSupabaseServiceClient } from './lib/supabase.js';
-import { lookupPlayer } from './services/ffLookup.js';
 
 const ENTRY_FEE_PAISE = 14900; // ₹149 server-enforced
 const ORDER_GRACE_MS = 24 * 60 * 60 * 1000; // 24-hour grace hold for unfinished Razorpay orders
@@ -76,9 +73,12 @@ function sanitizeText(raw: string): string {
     .trim();
 }
 
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
 interface PlayerPayload {
-  ign?: string;
-  ff_uid?: string;
+  name?: string;
+  mobile?: string;
+  email?: string;
   role?: 'player' | 'substitute' | string;
 }
 
@@ -89,6 +89,7 @@ interface RegisterBody {
   captain_email?: string;
   captain_whatsapp?: string;
   players?: PlayerPayload[];
+  consent?: boolean;
 }
 
 function generateCode(prefix: 'RGN' | 'TMP'): string {
@@ -111,6 +112,30 @@ function normalizePhone(raw: string): string {
   return digits;
 }
 
+/**
+ * Normalizes an Indian mobile number (accepts optional +91 / 91 prefix and separators)
+ * and validates that it is a 10-digit number starting with 6, 7, 8, or 9.
+ */
+export function normalizeIndianMobile(raw: string): string | null {
+  const stripped = raw.trim().replace(/[\s\-().]/g, '');
+  let digits = stripped;
+  if (digits.startsWith('+91')) {
+    digits = digits.slice(3);
+  } else if (/^91[6-9]\d{9}$/.test(digits)) {
+    digits = digits.slice(2);
+  }
+  return /^[6-9]\d{9}$/.test(digits) ? digits : null;
+}
+
+/**
+ * Masks a 10-digit mobile number for non-admin displays (e.g. 9876543210 -> 98XXXXXX10).
+ */
+export function maskMobile(mobile: string): string {
+  const digits = mobile.replace(/\D/g, '');
+  if (digits.length < 4) return 'XXXXXX';
+  return `${digits.slice(0, 2)}${'X'.repeat(Math.max(2, digits.length - 4))}${digits.slice(-2)}`;
+}
+
 function isDeadlinePassed(): boolean {
   return Date.now() > new Date(REGISTRATION_DEADLINE_ISO).getTime();
 }
@@ -129,17 +154,20 @@ function getRazorpayClient(): Razorpay | null {
   return new Razorpay({ key_id: keyId, key_secret: keySecret });
 }
 
+interface ValidatedPlayer {
+  name: string;
+  mobile: string;
+  email: string;
+  role: 'player' | 'substitute';
+}
+
 interface ValidatedRegistration {
   squad_name: string;
   captain_name: string;
   captain_phone: string;
   captain_email: string;
   captain_whatsapp: string;
-  players: Array<{
-    ign: string;
-    ff_uid: string;
-    role: 'player' | 'substitute';
-  }>;
+  players: ValidatedPlayer[];
 }
 
 function validateRegisterInput(
@@ -161,7 +189,7 @@ function validateRegisterInput(
   }
 
   const captainEmail = sanitizeText(body.captain_email ?? '').toLowerCase();
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(captainEmail)) {
+  if (!EMAIL_RE.test(captainEmail)) {
     return { ok: false, error: 'Enter a valid captain email address.' };
   }
 
@@ -174,29 +202,62 @@ function validateRegisterInput(
     return { ok: false, error: 'Players list is required.' };
   }
 
-  const normalizedPlayers: ValidatedRegistration['players'] = [];
-  const seenUids = new Set<string>();
+  const normalizedPlayers: ValidatedPlayer[] = [];
+  const seenMobiles = new Set<string>();
+  const seenEmails = new Set<string>();
 
   for (let i = 0; i < body.players.length; i++) {
     const p = body.players[i];
-    const ign = sanitizeText(p?.ign ?? '');
-    const ffUid = sanitizeText(p?.ff_uid ?? '');
     const role = p?.role === 'substitute' ? 'substitute' : 'player';
+    const label = role === 'substitute' ? 'Substitute' : `Player ${i + 1}`;
+    const name = sanitizeText(p?.name ?? '');
+    const rawMobile = String(p?.mobile ?? '').trim();
+    const email = sanitizeText(p?.email ?? '').toLowerCase();
 
-    if (ign.length < 1 || ign.length > 20) {
-      return { ok: false, error: `Player ${i + 1} IGN must be 1 to 20 characters.` };
+    if (role === 'substitute' && !name && !rawMobile && !email) {
+      continue;
     }
-    if (!/^\d{8,12}$/.test(ffUid)) {
+
+    if (role === 'substitute' && (!name || !rawMobile || !email)) {
       return {
         ok: false,
-        error: `Player ${i + 1}: Enter a valid Free Fire UID (numbers only, 8–12 digits).`,
+        error: 'Substitute: if any field is filled, full name, mobile number, and email are all required.',
       };
     }
-    if (seenUids.has(ffUid)) {
-      return { ok: false, error: `Duplicate Free Fire UID (${ffUid}) inside the same squad.` };
+
+    if (name.length < 2 || name.length > 60) {
+      return { ok: false, error: `${label} full name must be 2 to 60 characters.` };
     }
-    seenUids.add(ffUid);
-    normalizedPlayers.push({ ign, ff_uid: ffUid, role });
+
+    const mobile = normalizeIndianMobile(rawMobile);
+    if (!mobile) {
+      return {
+        ok: false,
+        error: `${label}: Enter a valid 10-digit Indian mobile number starting with 6–9.`,
+      };
+    }
+
+    if (!EMAIL_RE.test(email) || email.length > 254) {
+      return { ok: false, error: `${label}: Enter a valid email address.` };
+    }
+
+    if (seenMobiles.has(mobile)) {
+      return {
+        ok: false,
+        error: `Duplicate mobile number (${maskMobile(mobile)}) inside the same squad.`,
+      };
+    }
+    seenMobiles.add(mobile);
+
+    if (seenEmails.has(email)) {
+      return {
+        ok: false,
+        error: `Duplicate email address (${email}) inside the same squad.`,
+      };
+    }
+    seenEmails.add(email);
+
+    normalizedPlayers.push({ name, mobile, email, role });
   }
 
   const mainPlayers = normalizedPlayers.filter((p) => p.role === 'player');
@@ -207,6 +268,14 @@ function validateRegisterInput(
   }
   if (subs.length > 1) {
     return { ok: false, error: 'At most 1 substitute player is allowed.' };
+  }
+
+  if (body.consent !== true) {
+    return {
+      ok: false,
+      error:
+        'Please confirm you have permission from each player to share their name, mobile number, and email.',
+    };
   }
 
   return {
@@ -257,13 +326,13 @@ function mapRegistrationError(err: unknown): { status: number; error: string } {
       error: 'This email is already the captain of another squad. Use a different email.',
     };
   }
-  if (msg.includes('DUPLICATE_UID:')) {
-    const uid = msg.split('DUPLICATE_UID:')[1]?.trim().split(/\s+/)[0] ?? '';
+  if (msg.includes('DUPLICATE_PLAYER_MOBILE:')) {
+    const mobile = msg.split('DUPLICATE_PLAYER_MOBILE:')[1]?.trim().split(/\s+/)[0] ?? '';
     return {
       status: 409,
-      error: uid
-        ? `UID ${uid} is already registered in another squad`
-        : 'Free Fire UID is already registered in another squad',
+      error: mobile
+        ? `Mobile ${maskMobile(mobile)} is already registered in another squad`
+        : 'Player mobile number is already registered in another squad',
     };
   }
   if (msg.includes('REGISTRATION_PAUSED')) {
@@ -286,19 +355,118 @@ function mapRegistrationError(err: unknown): { status: number; error: string } {
         error: 'This email is already the captain of another squad. Use a different email.',
       };
     }
-    if (combined.includes('ff_uid') || combined.includes('players_ff_uid_key')) {
-      const uidMatch = details.match(/\(ff_uid\)=\(([^)]+)\)/i);
-      const uid = uidMatch?.[1];
+    if (combined.includes('player_phone')) {
+      const phoneMatch = details.match(/\(player_phone\)=\(([^)]+)\)/i);
+      const phone = phoneMatch?.[1];
       return {
         status: 409,
-        error: uid
-          ? `UID ${uid} is already registered in another squad`
-          : 'Free Fire UID is already registered in another squad',
+        error: phone
+          ? `Mobile ${maskMobile(phone)} is already registered in another squad`
+          : 'Player mobile number is already registered in another squad',
       };
     }
   }
 
   return { status: 500, error: 'Registration failed, please try again' };
+}
+
+async function findActiveConflictingPlayerMobiles(
+  supabase: SupabaseClient,
+  mobiles: string[],
+  excludeSquadId: string | null
+): Promise<{ ok: true; takenMobiles: Set<string> } | { ok: false; error: unknown }> {
+  const uniqueMobiles = Array.from(new Set(mobiles.filter(Boolean)));
+  if (uniqueMobiles.length === 0) {
+    return { ok: true, takenMobiles: new Set() };
+  }
+
+  let query = supabase
+    .from('players')
+    .select('player_phone, squad_id')
+    .in('player_phone', uniqueMobiles);
+
+  if (excludeSquadId) {
+    query = query.neq('squad_id', excludeSquadId);
+  }
+
+  const { data: playerRows, error: playerErr } = await query;
+  if (playerErr) {
+    return { ok: false, error: playerErr };
+  }
+
+  const rows = (playerRows ?? []) as Array<{ player_phone?: string | null; squad_id?: string | null }>;
+  if (rows.length === 0) {
+    return { ok: true, takenMobiles: new Set() };
+  }
+
+  const candidateSquadIds = Array.from(
+    new Set(rows.map((r) => r.squad_id).filter((id): id is string => Boolean(id)))
+  );
+  if (candidateSquadIds.length === 0) {
+    return { ok: true, takenMobiles: new Set() };
+  }
+
+  const { data: squadRows, error: squadErr } = await supabase
+    .from('squads')
+    .select('id, status, expires_at, manual_payment_claimed_at, manual_payment_status')
+    .in('id', candidateSquadIds);
+
+  if (squadErr) {
+    return { ok: false, error: squadErr };
+  }
+
+  const nowMs = Date.now();
+  const activeSquadIds = new Set<string>();
+  const expiredPendingIds: string[] = [];
+
+  for (const sq of (squadRows ?? []) as Array<{
+    id: string;
+    status: string;
+    expires_at?: string | null;
+    manual_payment_claimed_at?: string | null;
+    manual_payment_status?: string | null;
+  }>) {
+    if (sq.status === 'confirmed') {
+      activeSquadIds.add(sq.id);
+      continue;
+    }
+    if (sq.status === 'pending_payment') {
+      const expiresMs = sq.expires_at ? new Date(sq.expires_at).getTime() : 0;
+      const manuallyClaimed =
+        Boolean(sq.manual_payment_claimed_at) ||
+        (sq.manual_payment_status ?? 'none') === 'under_review';
+      if (expiresMs >= nowMs || manuallyClaimed) {
+        activeSquadIds.add(sq.id);
+      } else {
+        expiredPendingIds.push(sq.id);
+      }
+    }
+  }
+
+  if (expiredPendingIds.length > 0) {
+    const { data: payRows, error: payErr } = await supabase
+      .from('payments')
+      .select('squad_id')
+      .in('squad_id', expiredPendingIds)
+      .in('status', [...PROTECTED_PAYMENT_STATUSES]);
+
+    if (payErr) {
+      return { ok: false, error: payErr };
+    }
+
+    for (const p of (payRows ?? []) as Array<{ squad_id?: string | null }>) {
+      if (p.squad_id) activeSquadIds.add(p.squad_id);
+    }
+  }
+
+  const takenMobiles = new Set<string>();
+  for (const row of rows) {
+    if (row.player_phone && row.squad_id && activeSquadIds.has(row.squad_id)) {
+      takenMobiles.add(row.player_phone);
+    }
+  }
+
+  return { ok: true, takenMobiles };
 }
 
 export async function cleanupExpiredPendingSquads(supabase: SupabaseClient): Promise<void> {
@@ -561,7 +729,7 @@ type ConfirmOutcome =
         squadCode: string;
         squadName: string;
         status: 'confirmed';
-        players: Array<{ ign: string; ff_uid: string; role: string }>;
+        players: Array<{ name: string; mobile: string; role: string }>;
       };
     }
   | {
@@ -850,7 +1018,7 @@ async function confirmSquadAndPayment(
 
   const { data: players, error: playersErr } = await supabase
     .from('players')
-    .select('ign, ff_uid, role')
+    .select('player_name, player_phone, role')
     .eq('squad_id', confirmedSquadId)
     .order('role', { ascending: true });
 
@@ -866,7 +1034,13 @@ async function confirmSquadAndPayment(
       squadCode: confirmedCode,
       squadName: confirmedSquadName,
       status: 'confirmed',
-      players: (players ?? []) as Array<{ ign: string; ff_uid: string; role: string }>,
+      players: (players ?? []).map((p) => ({
+        name: String((p as { player_name?: string | null }).player_name ?? ''),
+        mobile: (p as { player_phone?: string | null }).player_phone
+          ? maskMobile(String((p as { player_phone?: string | null }).player_phone))
+          : '',
+        role: String((p as { role?: string | null }).role ?? 'player'),
+      })),
     },
   };
 }
@@ -985,17 +1159,6 @@ export function createApp(deps?: CreateAppDeps) {
     },
   });
 
-  const uploadProofsLimiter = rateLimit({
-    windowMs: 10 * 60 * 1000,
-    max: 15,
-    standardHeaders: true,
-    legacyHeaders: false,
-    message: {
-      error:
-        'Too many screenshot upload attempts from your network right now. Please wait a few minutes and retry.',
-    },
-  });
-
   const paymentLimiter = rateLimit({
     windowMs: 10 * 60 * 1000,
     max: 20,
@@ -1021,19 +1184,6 @@ export function createApp(deps?: CreateAppDeps) {
     standardHeaders: true,
     legacyHeaders: false,
     message: { error: 'Too many login attempts. Please wait a few minutes and try again.' },
-  });
-
-  const ALLOWED_PROOF_MIMES = new Set(['image/jpeg', 'image/png', 'image/webp']);
-  const proofUpload = multer({
-    storage: multer.memoryStorage(),
-    limits: { fileSize: 3 * 1024 * 1024, files: 5 },
-    fileFilter(_req, file, cb) {
-      if (ALLOWED_PROOF_MIMES.has(file.mimetype)) {
-        cb(null, true);
-      } else {
-        cb(new Error('Only JPG, PNG, or WebP screenshots are allowed.'));
-      }
-    },
   });
 
   // Razorpay Webhook MUST be mounted BEFORE express.json() to read raw body
@@ -1614,6 +1764,129 @@ export function createApp(deps?: CreateAppDeps) {
         return;
       }
 
+      const mobiles = input.players.map((p) => p.mobile);
+      const nextExpiryIso = useManualPayment
+        ? manualExpiryIso
+        : new Date(Date.now() + 30 * 60 * 1000).toISOString();
+
+      // Resume check in fallback mode: same captain_phone + case-insensitive squad_name
+      const { data: resumableCandidates, error: resumeErr } = await supabase
+        .from('squads')
+        .select('id, squad_code, expires_at')
+        .eq('status', 'pending_payment')
+        .eq('captain_phone', input.captain_phone)
+        .ilike('squad_name', input.squad_name)
+        .gte('expires_at', new Date().toISOString())
+        .limit(1);
+
+      if (resumeErr) {
+        logSupabaseError('fallback resume check', resumeErr);
+        res.status(500).json({ error: 'Registration failed, please try again' });
+        return;
+      }
+
+      const resumableSquad = (resumableCandidates ?? [])[0] as
+        | { id: string; squad_code: string; expires_at?: string | null }
+        | undefined;
+
+      if (resumableSquad) {
+        const { data: otherEmails, error: otherEmailErr } = await supabase
+          .from('squads')
+          .select('id, status, expires_at')
+          .neq('id', resumableSquad.id)
+          .ilike('captain_email', input.captain_email)
+          .in('status', ['pending_payment', 'confirmed']);
+
+        if (otherEmailErr) {
+          logSupabaseError('fallback resume email check', otherEmailErr);
+          res.status(500).json({ error: 'Registration failed, please try again' });
+          return;
+        }
+        const nowMs = Date.now();
+        const emailConflict = (otherEmails ?? []).some(
+          (s) =>
+            s.status === 'confirmed' ||
+            (s.status === 'pending_payment' && new Date(s.expires_at).getTime() >= nowMs)
+        );
+        if (emailConflict) {
+          res.status(409).json({
+            error: 'This email is already the captain of another squad. Use a different email.',
+          });
+          return;
+        }
+
+        const mobileCheck = await findActiveConflictingPlayerMobiles(
+          supabase,
+          mobiles,
+          resumableSquad.id
+        );
+        if (!mobileCheck.ok) {
+          logSupabaseError('fallback resume player mobile check', mobileCheck.error);
+          res.status(500).json({ error: 'Registration failed, please try again' });
+          return;
+        }
+        if (mobileCheck.takenMobiles.size > 0) {
+          const [taken] = Array.from(mobileCheck.takenMobiles);
+          res.status(409).json({
+            error: `Mobile ${maskMobile(taken)} is already registered in another squad`,
+          });
+          return;
+        }
+
+        const existingExpMs = resumableSquad.expires_at
+          ? new Date(resumableSquad.expires_at).getTime()
+          : 0;
+        const preservedExpiry =
+          existingExpMs > new Date(nextExpiryIso).getTime()
+            ? resumableSquad.expires_at!
+            : nextExpiryIso;
+
+        await supabase
+          .from('squads')
+          .update({
+            captain_name: input.captain_name,
+            captain_email: input.captain_email,
+            captain_whatsapp: input.captain_whatsapp,
+            expires_at: preservedExpiry,
+          })
+          .eq('id', resumableSquad.id);
+
+        await supabase.from('players').delete().eq('squad_id', resumableSquad.id);
+
+        const { error: resumePlayersErr } = await supabase.from('players').insert(
+          input.players.map((p) => ({
+            squad_id: resumableSquad.id,
+            player_name: p.name,
+            player_phone: p.mobile,
+            player_email: p.email,
+            role: p.role,
+          }))
+        );
+        if (resumePlayersErr) {
+          logSupabaseError('fallback resume insert players', resumePlayersErr);
+          const mapped = mapRegistrationError(resumePlayersErr);
+          res.status(mapped.status).json({ error: mapped.error });
+          return;
+        }
+
+        const registrationToken = issueRegistrationToken(resumableSquad.id);
+        if (!registrationToken) {
+          res.status(503).json({
+            error: 'Registration token signing secret is not configured on the server.',
+          });
+          return;
+        }
+
+        res.status(201).json({
+          squadId: resumableSquad.id,
+          squadCode: resumableSquad.squad_code,
+          status: 'pending_payment',
+          paymentMode: useManualPayment ? 'manual' : 'checkout',
+          registrationToken,
+        });
+        return;
+      }
+
       const { data: dupName, error: dupNameErr } = await supabase
         .from('squads')
         .select('id')
@@ -1671,20 +1944,16 @@ export function createApp(deps?: CreateAppDeps) {
         return;
       }
 
-      const uids = input.players.map((p) => p.ff_uid);
-      const { data: dupUids, error: dupUidErr } = await supabase
-        .from('players')
-        .select('ff_uid')
-        .in('ff_uid', uids);
-
-      if (dupUidErr) {
-        logSupabaseError('check duplicate ff_uid', dupUidErr);
+      const mobileCheck = await findActiveConflictingPlayerMobiles(supabase, mobiles, null);
+      if (!mobileCheck.ok) {
+        logSupabaseError('check duplicate player_phone', mobileCheck.error);
         res.status(500).json({ error: 'Registration failed, please try again' });
         return;
       }
-      if (dupUids && dupUids.length > 0) {
+      if (mobileCheck.takenMobiles.size > 0) {
+        const [taken] = Array.from(mobileCheck.takenMobiles);
         res.status(409).json({
-          error: `UID ${dupUids[0].ff_uid} is already registered in another squad`,
+          error: `Mobile ${maskMobile(taken)} is already registered in another squad`,
         });
         return;
       }
@@ -1702,7 +1971,7 @@ export function createApp(deps?: CreateAppDeps) {
             captain_email: input.captain_email,
             captain_whatsapp: input.captain_whatsapp,
             status: 'pending_payment',
-            ...(useManualPayment ? { expires_at: manualExpiryIso } : {}),
+            expires_at: nextExpiryIso,
           })
           .select('id, squad_code, status')
           .single();
@@ -1735,8 +2004,9 @@ export function createApp(deps?: CreateAppDeps) {
       const { error: playersErr } = await supabase.from('players').insert(
         input.players.map((p) => ({
           squad_id: createdSquad!.id,
-          ign: p.ign,
-          ff_uid: p.ff_uid,
+          player_name: p.name,
+          player_phone: p.mobile,
+          player_email: p.email,
           role: p.role,
         }))
       );
@@ -1828,27 +2098,6 @@ export function createApp(deps?: CreateAppDeps) {
       }
       if (squad.status !== 'pending_payment') {
         res.status(400).json({ error: `Squad cannot be claimed in status "${squad.status}".` });
-        return;
-      }
-
-      const { data: squadPlayers, error: spErr } = await supabase
-        .from('players')
-        .select('role, proof_url')
-        .eq('squad_id', squad.id);
-
-      if (spErr) {
-        logSupabaseError('manual-claim check player proofs', spErr);
-        res.status(500).json({ error: 'Unable to verify player screenshots.' });
-        return;
-      }
-
-      const missingProof = (squadPlayers ?? []).filter(
-        (p) => p.role === 'player' && !p.proof_url
-      );
-      if (missingProof.length > 0) {
-        res.status(400).json({
-          error: 'Please upload profile screenshots for all 4 main players first.',
-        });
         return;
       }
 
@@ -1964,27 +2213,6 @@ export function createApp(deps?: CreateAppDeps) {
       }
       if (squad.status !== 'pending_payment') {
         res.status(400).json({ error: `Squad cannot be paid in status "${squad.status}".` });
-        return;
-      }
-
-      const { data: squadPlayers, error: spErr } = await supabase
-        .from('players')
-        .select('role, proof_url')
-        .eq('squad_id', squad.id);
-
-      if (spErr) {
-        logSupabaseError('create-order check player proofs', spErr);
-        res.status(500).json({ error: 'Unable to verify player screenshots.' });
-        return;
-      }
-
-      const mainPlayersMissingProof = (squadPlayers ?? []).filter(
-        (p) => p.role === 'player' && !p.proof_url
-      );
-      if (mainPlayersMissingProof.length > 0) {
-        res.status(400).json({
-          error: 'Please upload profile screenshots for all 4 main players before payment.',
-        });
         return;
       }
 
@@ -2264,7 +2492,7 @@ export function createApp(deps?: CreateAppDeps) {
 
       const { data: players } = await supabase
         .from('players')
-        .select('ign, ff_uid, role')
+        .select('player_name, player_phone, role')
         .eq('squad_id', squad.id)
         .order('role', { ascending: true });
 
@@ -2275,7 +2503,13 @@ export function createApp(deps?: CreateAppDeps) {
         status: squad.status,
         manualPaymentStatus: squad.manual_payment_status ?? 'none',
         createdAt: squad.created_at,
-        players: players ?? [],
+        players: (players ?? []).map((p) => ({
+          name: String((p as { player_name?: string | null }).player_name ?? ''),
+          mobile: (p as { player_phone?: string | null }).player_phone
+            ? maskMobile(String((p as { player_phone?: string | null }).player_phone))
+            : '',
+          role: String((p as { role?: string | null }).role ?? 'player'),
+        })),
       });
     } catch (err) {
       logSupabaseError('POST /api/status/lookup', err);
@@ -2328,7 +2562,7 @@ export function createApp(deps?: CreateAppDeps) {
   });
 
   // ---------------------------------------------------------------------------
-  // VERIFY PLAYERS (Step 2 duplicate check + expiry cleanup + optional FF lookup)
+  // VERIFY PLAYERS (Step 2 contact validation + duplicate check + expiry cleanup)
   // ---------------------------------------------------------------------------
   app.post('/api/verify-players', verifyPlayersLimiter, async (req: Request, res: Response) => {
     try {
@@ -2347,69 +2581,99 @@ export function createApp(deps?: CreateAppDeps) {
           : '';
 
       if (!rawPlayers || rawPlayers.length < 4 || rawPlayers.length > 5) {
-        res.status(400).json({ error: 'Provide 4 main players and up to 1 substitute.' });
+        res.status(400).json({ error: 'Provide 4 main players and up to 1 optional substitute.' });
         return;
       }
 
-      const uidCounts = new Map<string, number>();
-      const cleaned = rawPlayers.map((p) => {
-        const ign = sanitizeText(p?.ign ?? '');
-        const ff_uid = sanitizeText(p?.ff_uid ?? '');
-        if (/^\d{8,12}$/.test(ff_uid)) {
-          uidCounts.set(ff_uid, (uidCounts.get(ff_uid) ?? 0) + 1);
+      const mobileCounts = new Map<string, number>();
+      const emailCounts = new Map<string, number>();
+
+      const cleaned = rawPlayers.map((p, index) => {
+        const role: 'player' | 'substitute' =
+          p?.role === 'substitute' || index === 4 ? 'substitute' : 'player';
+        const name = sanitizeText(p?.name ?? '');
+        const rawMobile = String(p?.mobile ?? '').trim();
+        const normalizedMobile = normalizeIndianMobile(rawMobile);
+        const email = sanitizeText(p?.email ?? '').toLowerCase();
+        const isEmptySub = role === 'substitute' && !name && !rawMobile && !email;
+
+        if (!isEmptySub) {
+          if (normalizedMobile) {
+            mobileCounts.set(normalizedMobile, (mobileCounts.get(normalizedMobile) ?? 0) + 1);
+          }
+          if (EMAIL_RE.test(email) && email.length <= 254) {
+            emailCounts.set(email, (emailCounts.get(email) ?? 0) + 1);
+          }
         }
-        return { ign, ff_uid };
+
+        return { role, name, rawMobile, normalizedMobile, email, isEmptySub };
       });
 
       const results: Array<{
         index: number;
-        ff_uid: string;
+        mobile: string;
         status: 'ok' | 'duplicate_in_tournament' | 'invalid';
         message?: string;
-        lookupNickname?: string | null;
+        nameError?: string;
+        mobileError?: string;
+        emailError?: string;
+        skipped?: boolean;
       }> = cleaned.map((p, index) => {
-        if (p.ign.length < 1 || p.ign.length > 20) {
+        if (p.isEmptySub) {
+          return { index, mobile: '', status: 'ok', skipped: true };
+        }
+
+        const label = p.role === 'substitute' ? 'Substitute' : `Player ${index + 1}`;
+        let nameError: string | undefined;
+        let mobileError: string | undefined;
+        let emailError: string | undefined;
+
+        if (p.name.length < 2 || p.name.length > 60) {
+          nameError = `${label}: Enter full name (2–60 characters).`;
+        }
+
+        if (!p.normalizedMobile) {
+          mobileError = `${label}: Enter a valid 10-digit Indian mobile starting with 6–9.`;
+        } else if ((mobileCounts.get(p.normalizedMobile) ?? 0) > 1) {
+          mobileError = 'Duplicate mobile number within this squad.';
+        }
+
+        if (!EMAIL_RE.test(p.email) || p.email.length > 254) {
+          emailError = `${label}: Enter a valid email address.`;
+        } else if ((emailCounts.get(p.email) ?? 0) > 1) {
+          emailError = 'Duplicate email address within this squad.';
+        }
+
+        const firstErr = mobileError || emailError || nameError;
+        if (firstErr) {
           return {
             index,
-            ff_uid: p.ff_uid,
+            mobile: p.normalizedMobile ?? '',
             status: 'invalid',
-            message: 'Enter an in-game name (1–20 characters).',
+            message: firstErr,
+            nameError,
+            mobileError,
+            emailError,
           };
         }
-        if (!/^\d{8,12}$/.test(p.ff_uid)) {
-          return {
-            index,
-            ff_uid: p.ff_uid,
-            status: 'invalid',
-            message: 'Enter a valid Free Fire UID (numbers only)',
-          };
-        }
-        if ((uidCounts.get(p.ff_uid) ?? 0) > 1) {
-          return {
-            index,
-            ff_uid: p.ff_uid,
-            status: 'invalid',
-            message: 'Same UID entered twice in this squad.',
-          };
-        }
-        return { index, ff_uid: p.ff_uid, status: 'ok' };
+
+        return { index, mobile: p.normalizedMobile!, status: 'ok' };
       });
 
-      const validUids = Array.from(
-        new Set(results.filter((r) => r.status === 'ok').map((r) => r.ff_uid))
+      const validMobiles = Array.from(
+        new Set(results.filter((r) => r.status === 'ok' && !r.skipped && r.mobile).map((r) => r.mobile))
       );
 
-      if (validUids.length > 0) {
+      if (validMobiles.length > 0) {
         const supabase = resolveSupabase();
         if (!supabase) {
           res.status(503).json({ error: 'Supabase is not configured on the server.' });
           return;
         }
 
-        // Release any expired pending_payment squads (> 30 min) before checking UID duplicates
         await cleanupExpiredPendingSquads(supabase);
 
-        // If same captain phone + squad name is resuming an active pending squad, allow its own UIDs
+        // If same captain phone + squad name is resuming an active pending squad, allow its own players
         let resumableSquadId: string | null = null;
         if (squadNameInput && captainPhoneInput) {
           const { data: resumable } = await supabase
@@ -2423,42 +2687,25 @@ export function createApp(deps?: CreateAppDeps) {
           resumableSquadId = resumable?.id ?? null;
         }
 
-        let dupQuery = supabase
-          .from('players')
-          .select('ff_uid')
-          .in('ff_uid', validUids);
+        const mobileCheck = await findActiveConflictingPlayerMobiles(
+          supabase,
+          validMobiles,
+          resumableSquadId
+        );
 
-        if (resumableSquadId) {
-          dupQuery = dupQuery.neq('squad_id', resumableSquadId);
-        }
-
-        const { data: existingRows, error: dupErr } = await dupQuery;
-
-        if (dupErr) {
-          logSupabaseError('verify-players duplicate check', dupErr);
+        if (!mobileCheck.ok) {
+          logSupabaseError('verify-players duplicate check', mobileCheck.error);
           res.status(500).json({ error: 'Unable to verify players right now. Please try again.' });
           return;
         }
 
-        const takenSet = new Set((existingRows ?? []).map((r) => r.ff_uid as string));
         for (const r of results) {
-          if (r.status === 'ok' && takenSet.has(r.ff_uid)) {
+          if (r.status === 'ok' && !r.skipped && mobileCheck.takenMobiles.has(r.mobile)) {
+            const msg = `Mobile ${maskMobile(r.mobile)} is already registered in another squad`;
             r.status = 'duplicate_in_tournament';
-            r.message = `UID ${r.ff_uid} is already registered in another squad`;
+            r.mobileError = msg;
+            r.message = msg;
           }
-        }
-
-        // Optional FF lookup (only active if FF_LOOKUP_URL is configured; 3s timeout; silent fallback)
-        if (process.env.FF_LOOKUP_URL?.trim()) {
-          await Promise.all(
-            results.map(async (r) => {
-              if (r.status !== 'ok') return;
-              const info = await lookupPlayer(r.ff_uid);
-              if (info?.found && info.nickname) {
-                r.lookupNickname = info.nickname;
-              }
-            })
-          );
         }
       }
 
@@ -2469,149 +2716,6 @@ export function createApp(deps?: CreateAppDeps) {
       res.status(500).json({ error: 'Failed to verify players.' });
     }
   });
-
-  // ---------------------------------------------------------------------------
-  // UPLOAD PROFILE SCREENSHOTS TO PRIVATE BUCKET "player-proofs"
-  // ---------------------------------------------------------------------------
-  app.post(
-    '/api/players/upload-proofs',
-    uploadProofsLimiter,
-    (req: Request, res: Response, next) => {
-      proofUpload.any()(req, res, (err) => {
-        if (err) {
-          res.status(400).json({
-            error: err instanceof Error ? err.message : 'Invalid screenshot upload.',
-          });
-          return;
-        }
-        next();
-      });
-    },
-    async (req: Request, res: Response) => {
-      try {
-        const squadId = String(req.body?.squadId ?? '').trim();
-        if (!squadId) {
-          res.status(400).json({ error: 'squadId is required.' });
-          return;
-        }
-
-        const rawToken = String(
-          req.headers['x-registration-token'] ?? req.body?.registrationToken ?? ''
-        ).trim();
-        const tokenCheck = verifyRegistrationToken(rawToken, squadId);
-        if (!tokenCheck.ok) {
-          res.status(tokenCheck.status).json({ error: tokenCheck.error });
-          return;
-        }
-
-        const supabase = resolveSupabase();
-        if (!supabase) {
-          res.status(503).json({ error: 'Supabase is not configured on the server.' });
-          return;
-        }
-
-        const { data: squad, error: sqErr } = await supabase
-          .from('squads')
-          .select('id, status')
-          .eq('id', squadId)
-          .maybeSingle();
-
-        if (sqErr) {
-          logSupabaseError('upload-proofs fetch squad', sqErr);
-          res.status(500).json({ error: 'Unable to upload screenshots.' });
-          return;
-        }
-        if (!squad || squad.status !== 'pending_payment') {
-          res.status(400).json({ error: 'Invalid or already finalized squad.' });
-          return;
-        }
-
-        const { data: squadPlayers, error: plErr } = await supabase
-          .from('players')
-          .select('id, ff_uid, role')
-          .eq('squad_id', squadId);
-
-        if (plErr || !squadPlayers) {
-          logSupabaseError('upload-proofs fetch players', plErr);
-          res.status(500).json({ error: 'Unable to find squad players.' });
-          return;
-        }
-
-        const playerByUid = new Map(squadPlayers.map((p) => [p.ff_uid, p]));
-        const files = (req.files as Express.Multer.File[] | undefined) ?? [];
-
-        const validatedUploads: Array<{
-          ffUid: string;
-          playerId: string;
-          mime: 'image/jpeg' | 'image/png' | 'image/webp';
-          ext: 'jpg' | 'png' | 'webp';
-          cleanBuffer: Buffer;
-        }> = [];
-
-        for (const file of files) {
-          // Expect fieldname "proof_<ff_uid>"
-          const ffUid = file.fieldname.replace(/^proof_/, '').trim();
-          const playerRow = playerByUid.get(ffUid);
-          if (!playerRow) continue;
-
-          const detected = detectImageMagic(file.buffer);
-          if (!detected) {
-            res.status(400).json({
-              error: 'Invalid screenshot file content. Only real JPG, PNG, or WebP images are allowed.',
-            });
-            return;
-          }
-
-          validatedUploads.push({
-            ffUid,
-            playerId: playerRow.id as string,
-            mime: detected.mime,
-            ext: detected.ext,
-            cleanBuffer: stripImageMetadata(file.buffer, detected.mime),
-          });
-        }
-
-        const uploaded: Array<{ ff_uid: string; path: string }> = [];
-
-        for (const item of validatedUploads) {
-          const storagePath = `${squadId}/${item.ffUid}.${item.ext}`;
-
-          const { error: uploadErr } = await supabase.storage
-            .from('player-proofs')
-            .upload(storagePath, item.cleanBuffer, {
-              contentType: item.mime,
-              upsert: true,
-            });
-
-          if (uploadErr) {
-            logSupabaseError(`storage upload player-proofs/${storagePath}`, uploadErr);
-            res.status(500).json({
-              error: 'Screenshot storage upload failed. Ensure private bucket "player-proofs" exists.',
-            });
-            return;
-          }
-
-          const { error: updateErr } = await supabase
-            .from('players')
-            .update({ proof_url: storagePath })
-            .eq('id', item.playerId);
-
-          if (updateErr) {
-            logSupabaseError('update players.proof_url', updateErr);
-            res.status(500).json({ error: 'Failed to save screenshot reference.' });
-            return;
-          }
-
-          uploaded.push({ ff_uid: item.ffUid, path: storagePath });
-        }
-
-        res.json({ uploaded });
-      } catch (err) {
-        logSupabaseError('POST /api/players/upload-proofs', err);
-        res.status(500).json({ error: 'Screenshot upload failed, please try again.' });
-      }
-    }
-  );
 
   // ---------------------------------------------------------------------------
   // PROTECTED ADMIN ROUTES (Supabase Auth Bearer JWT + app_metadata.role=admin)
@@ -2696,46 +2800,9 @@ export function createApp(deps?: CreateAppDeps) {
         return;
       }
 
-      const players = (plRes.data ?? []) as Array<{
-        id: string;
-        squad_id: string;
-        ign: string;
-        ff_uid: string;
-        role: string;
-        proof_url: string | null;
-        verified: boolean;
-        proof_signed_url?: string | null;
-      }>;
-
-      const proofPaths = players
-        .map((p) => p.proof_url)
-        .filter((p): p is string => Boolean(p));
-
-      const signedUrlMap = new Map<string, string>();
-      if (proofPaths.length > 0) {
-        const { data: signedList, error: signErr } = await supabase.storage
-          .from('player-proofs')
-          .createSignedUrls(proofPaths, 3600);
-
-        if (signErr) {
-          logSupabaseError('admin createSignedUrls player-proofs', signErr);
-        } else if (signedList) {
-          for (const item of signedList) {
-            if (item.path && item.signedUrl) {
-              signedUrlMap.set(item.path, item.signedUrl);
-            }
-          }
-        }
-      }
-
-      const enrichedPlayers = players.map((p) => ({
-        ...p,
-        proof_signed_url: p.proof_url ? signedUrlMap.get(p.proof_url) ?? null : null,
-      }));
-
       res.json({
         squads: sqRes.data ?? [],
-        players: enrichedPlayers,
+        players: plRes.data ?? [],
         payments: payRes.data ?? [],
         orphanPayments: orphanRes.error ? [] : orphanRes.data ?? [],
         matches: matRes.data ?? [],

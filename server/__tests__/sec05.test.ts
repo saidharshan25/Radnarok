@@ -1,204 +1,458 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import crypto from 'node:crypto';
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { createApp } from '../app.js';
-import { detectImageMagic, stripImageMetadata } from '../lib/imageSecurity.js';
+import { createApp, maskMobile, normalizeIndianMobile } from '../app.js';
 import { issueRegistrationToken } from '../lib/registrationToken.js';
 
-function makeJpegWithExif(payloadSize = 64): Buffer {
-  const exifData = Buffer.from('Exif\0\0GPS_LAT_SECRET_LOCATION', 'ascii');
-  const app1Len = 2 + exifData.length;
-  const app1 = Buffer.alloc(2 + app1Len);
-  app1[0] = 0xff;
-  app1[1] = 0xe1;
-  app1.writeUInt16BE(app1Len, 2);
-  exifData.copy(app1, 4);
+type Row = Record<string, unknown>;
 
-  const sof = Buffer.from([0xff, 0xc0, 0x00, 0x05, 0x08, 0x00, 0x01]);
-  const sos = Buffer.concat([
-    Buffer.from([0xff, 0xda, 0x00, 0x04, 0x00, 0x00]),
-    Buffer.alloc(payloadSize, 0xaa),
-    Buffer.from([0xff, 0xd9]),
-  ]);
-
-  return Buffer.concat([Buffer.from([0xff, 0xd8]), app1, sof, sos]);
-}
-
-function makePngWithText(): Buffer {
-  const sig = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
-  const chunk = (type: string, data: Buffer) => {
-    const out = Buffer.alloc(12 + data.length);
-    out.writeUInt32BE(data.length, 0);
-    out.write(type, 4, 'ascii');
-    data.copy(out, 8);
-    // dummy CRC bytes for parser unit testing
-    return out;
+function createPlayerValidationMockSupabase(initial?: {
+  squads?: Row[];
+  players?: Row[];
+  payments?: Row[];
+}) {
+  const tables: Record<string, Row[]> = {
+    settings: [{ id: 1, registration_open: true, max_squads: 32, use_manual_payment: false }],
+    squads: (initial?.squads ?? []).map((s) => ({ ...s })),
+    players: (initial?.players ?? []).map((p) => ({ ...p })),
+    payments: (initial?.payments ?? []).map((p) => ({ ...p })),
+    orphan_payments: [],
   };
-  return Buffer.concat([
-    sig,
-    chunk('IHDR', Buffer.alloc(13)),
-    chunk('tEXt', Buffer.from('Software\0SecretCameraApp', 'ascii')),
-    chunk('IDAT', Buffer.from([1, 2, 3, 4])),
-    chunk('IEND', Buffer.alloc(0)),
-  ]);
-}
+  let seq = 1;
 
-function makeWebpWithExif(): Buffer {
-  const subchunk = (fourCc: string, data: Buffer) => {
-    const pad = data.length % 2;
-    const out = Buffer.alloc(8 + data.length + pad);
-    out.write(fourCc, 0, 'ascii');
-    out.writeUInt32LE(data.length, 4);
-    data.copy(out, 8);
-    return out;
-  };
-  const vp8xPayload = Buffer.alloc(10);
-  vp8xPayload[0] = 0x08; // EXIF bit set
-  const vp8x = subchunk('VP8X', vp8xPayload);
-  const exif = subchunk('EXIF', Buffer.from('SECRET_EXIF_BYTES', 'ascii'));
-  const vp8 = subchunk('VP8 ', Buffer.from([0x30, 0x01, 0x00, 0x9d, 0x01, 0x2a]));
-  const body = Buffer.concat([vp8x, exif, vp8]);
-  const out = Buffer.alloc(12 + body.length);
-  out.write('RIFF', 0, 'ascii');
-  out.writeUInt32LE(4 + body.length, 4);
-  out.write('WEBP', 8, 'ascii');
-  body.copy(out, 12);
-  return out;
-}
+  class QB implements PromiseLike<{ data: unknown; error: unknown; count?: number | null }> {
+    private table: string;
+    private op: 'select' | 'insert' | 'update' | 'delete' = 'select';
+    private payload: unknown = null;
+    private filters: Array<(r: Row) => boolean> = [];
+    private wantSingle: 'single' | 'maybeSingle' | null = null;
+    private wantHead = false;
+    private wantCount = false;
 
-function createUploadMockSupabase() {
-  const uploadedObjects: Array<{ path: string; body: Buffer; contentType: string }> = [];
-  const savedProofUrls: Record<string, string> = {};
+    constructor(table: string) {
+      this.table = table;
+    }
 
-  const players = [
-    { id: 'pl-1', ff_uid: '10000001', role: 'player' },
-    { id: 'pl-2', ff_uid: '10000002', role: 'player' },
-    { id: 'pl-3', ff_uid: '10000003', role: 'player' },
-    { id: 'pl-4', ff_uid: '10000004', role: 'player' },
-  ];
+    select(_cols?: string, opts?: { count?: string; head?: boolean }) {
+      if (opts?.head) this.wantHead = true;
+      if (opts?.count) this.wantCount = true;
+      return this;
+    }
+    insert(rows: Row | Row[]) {
+      this.op = 'insert';
+      this.payload = Array.isArray(rows) ? rows : [rows];
+      return this;
+    }
+    update(patch: Row) {
+      this.op = 'update';
+      this.payload = patch;
+      return this;
+    }
+    delete() {
+      this.op = 'delete';
+      return this;
+    }
+    eq(col: string, val: unknown) {
+      this.filters.push((r) => r[col] === val);
+      return this;
+    }
+    neq(col: string, val: unknown) {
+      this.filters.push((r) => r[col] !== val);
+      return this;
+    }
+    lt(col: string, val: string) {
+      this.filters.push((r) => String(r[col] ?? '') < val);
+      return this;
+    }
+    gte(col: string, val: string) {
+      this.filters.push((r) => String(r[col] ?? '') >= val);
+      return this;
+    }
+    ilike(col: string, val: string) {
+      const target = val.toLowerCase();
+      this.filters.push((r) => String(r[col] ?? '').toLowerCase() === target);
+      return this;
+    }
+    in(col: string, vals: unknown[]) {
+      const set = new Set(vals);
+      this.filters.push((r) => set.has(r[col]));
+      return this;
+    }
+    limit() {
+      return this;
+    }
+    order() {
+      return this;
+    }
+    maybeSingle() {
+      this.wantSingle = 'maybeSingle';
+      return this;
+    }
+    single() {
+      this.wantSingle = 'single';
+      return this;
+    }
 
-  const client = {
-    uploadedObjects,
-    savedProofUrls,
+    private exec(): { data: unknown; error: unknown; count?: number | null } {
+      const rows = tables[this.table] ?? [];
+      if (this.op === 'insert') {
+        const inserted = (this.payload as Row[]).map((item) => {
+          const row = { id: `${this.table}-${seq++}`, created_at: new Date().toISOString(), ...item };
+          rows.push(row);
+          return { ...row };
+        });
+        return { data: this.wantSingle ? inserted[0] : inserted, error: null };
+      }
+      const matches = rows.filter((r) => this.filters.every((fn) => fn(r)));
+      if (this.op === 'update') {
+        for (const r of matches) Object.assign(r, this.payload as Row);
+        if (this.wantSingle === 'single') {
+          return matches[0] ? { data: { ...matches[0] }, error: null } : { data: null, error: { code: 'PGRST116' } };
+        }
+        return { data: matches, error: null };
+      }
+      if (this.op === 'delete') {
+        tables[this.table] = rows.filter((r) => !matches.includes(r));
+        return { data: matches, error: null };
+      }
+      if (this.wantHead && this.wantCount) {
+        return { data: null, error: null, count: matches.length };
+      }
+      if (this.wantSingle === 'single') {
+        return matches[0] ? { data: { ...matches[0] }, error: null } : { data: null, error: { code: 'PGRST116' } };
+      }
+      if (this.wantSingle === 'maybeSingle') {
+        return { data: matches[0] ? { ...matches[0] } : null, error: null };
+      }
+      return { data: matches.map((r) => ({ ...r })), error: null, count: matches.length };
+    }
+
+    then<TResult1 = { data: unknown; error: unknown; count?: number | null }>(
+      onfulfilled?: ((value: { data: unknown; error: unknown; count?: number | null }) => TResult1 | PromiseLike<TResult1>) | null
+    ): Promise<TResult1> {
+      return Promise.resolve(this.exec()).then(onfulfilled ?? undefined);
+    }
+  }
+
+  return {
+    tables,
     from(table: string) {
-      let filterId = '';
-      let patch: Record<string, unknown> = {};
-      let op: 'select' | 'update' = 'select';
-      return {
-        select() { return this; },
-        update(p: Record<string, unknown>) { op = 'update'; patch = p; return this; },
-        eq(_c: string, v: string) { filterId = v; return this; },
-        maybeSingle() {
-          if (table === 'squads') {
-            return Promise.resolve({ data: { id: filterId, status: 'pending_payment' }, error: null });
-          }
-          return Promise.resolve({ data: null, error: null });
-        },
-        then<T>(cb: (res: { data: unknown; error: null }) => T): Promise<T> {
-          if (table === 'players' && op === 'select') {
-            return Promise.resolve({ data: players, error: null }).then(cb);
-          }
-          if (table === 'players' && op === 'update') {
-            savedProofUrls[filterId] = String(patch.proof_url ?? '');
-            return Promise.resolve({ data: null, error: null }).then(cb);
-          }
-          return Promise.resolve({ data: null, error: null }).then(cb);
-        },
-      };
+      return new QB(table);
     },
-    storage: {
-      from() {
-        return {
-          async upload(path: string, body: Buffer, opts: { contentType: string }) {
-            uploadedObjects.push({ path, body, contentType: opts.contentType });
-            return { error: null };
-          },
-        };
-      },
+    async rpc() {
+      return { data: null, error: { code: 'PGRST202', message: 'Use fallback path' } };
     },
   };
-
-  return client;
 }
 
-test('SEC-05: detectImageMagic and stripImageMetadata handle JPEG/PNG/WebP and reject non-images', () => {
-  assert.equal(detectImageMagic(Buffer.from('<html><script>alert(1)</script></html>')), null);
-  assert.equal(detectImageMagic(Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"/>')), null);
-  assert.equal(detectImageMagic(Buffer.from('%PDF-1.7')), null);
-
-  const jpg = makeJpegWithExif();
-  assert.deepEqual(detectImageMagic(jpg), { mime: 'image/jpeg', ext: 'jpg' });
-  const cleanJpg = stripImageMetadata(jpg, 'image/jpeg');
-  assert.deepEqual(detectImageMagic(cleanJpg), { mime: 'image/jpeg', ext: 'jpg' });
-  assert.equal(cleanJpg.includes('GPS_LAT_SECRET_LOCATION'), false);
-
-  const png = makePngWithText();
-  assert.deepEqual(detectImageMagic(png), { mime: 'image/png', ext: 'png' });
-  const cleanPng = stripImageMetadata(png, 'image/png');
-  assert.deepEqual(detectImageMagic(cleanPng), { mime: 'image/png', ext: 'png' });
-  assert.equal(cleanPng.includes('SecretCameraApp'), false);
-
-  const webp = makeWebpWithExif();
-  assert.deepEqual(detectImageMagic(webp), { mime: 'image/webp', ext: 'webp' });
-  const cleanWebp = stripImageMetadata(webp, 'image/webp');
-  assert.deepEqual(detectImageMagic(cleanWebp), { mime: 'image/webp', ext: 'webp' });
-  assert.equal(cleanWebp.includes('SECRET_EXIF_BYTES'), false);
+test('SEC-05: normalizeIndianMobile & maskMobile enforce 10-digit Indian rules and +91 normalization', () => {
+  assert.equal(normalizeIndianMobile('9876543210'), '9876543210');
+  assert.equal(normalizeIndianMobile('+91 98765-43210'), '9876543210');
+  assert.equal(normalizeIndianMobile('919876543210'), '9876543210');
+  assert.equal(normalizeIndianMobile('6000000001'), '6000000001');
+  assert.equal(normalizeIndianMobile('5876543210'), null);
+  assert.equal(normalizeIndianMobile('09876543210'), null);
+  assert.equal(normalizeIndianMobile('+19876543210'), null);
+  assert.equal(normalizeIndianMobile('987654321'), null);
+  assert.equal(maskMobile('9876543210'), '98XXXXXX10');
 });
 
-test('SEC-05: upload endpoint rejects spoofed MIME / >3MB and accepts real large phone JPEG, PNG, and WebP photos', async () => {
-  const mock = createUploadMockSupabase();
+test('SEC-05: removed upload-proofs route returns 404 JSON', async () => {
+  const mock = createPlayerValidationMockSupabase();
   const app = createApp({ supabaseClient: mock as unknown as SupabaseClient, razorpayClient: null });
   const server = app.listen(0);
   const addr = server.address();
   assert.ok(addr && typeof addr === 'object');
   const base = `http://127.0.0.1:${addr.port}`;
 
-  const regToken = issueRegistrationToken('11111111-1111-4111-8111-111111111111')!;
   try {
-    // 1. Reject spoofed HTML claiming Content-Type: image/png
-    const spoofForm = new FormData();
-    spoofForm.append('squadId', '11111111-1111-4111-8111-111111111111');
-    spoofForm.append('registrationToken', regToken);
-    spoofForm.append(
-      'proof_10000001',
-      new Blob(['<html>not an image</html>'], { type: 'image/png' }),
-      'evil.png'
-    );
-    const spoofRes = await fetch(`${base}/api/players/upload-proofs`, { method: 'POST', body: spoofForm });
-    assert.equal(spoofRes.status, 400);
-    assert.equal(mock.uploadedObjects.length, 0);
+    const res = await fetch(`${base}/api/players/upload-proofs`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ squadId: 'sq-1', registrationToken: issueRegistrationToken('sq-1') }),
+    });
+    assert.equal(res.status, 404);
+    const json = (await res.json()) as { error: string };
+    assert.ok(json.error.includes('not found'));
+  } finally {
+    server.close();
+  }
+});
 
-    // 2. Reject file exceeding 3 MB size limit
-    const bigForm = new FormData();
-    bigForm.append('squadId', '11111111-1111-4111-8111-111111111111');
-    bigForm.append('registrationToken', regToken);
-    bigForm.append(
-      'proof_10000001',
-      new Blob([makeJpegWithExif(3 * 1024 * 1024 + 512)], { type: 'image/jpeg' }),
-      'too_big.jpg'
-    );
-    const bigRes = await fetch(`${base}/api/players/upload-proofs`, { method: 'POST', body: bigForm });
-    assert.equal(bigRes.status, 400);
+test('SEC-05: verify-players & register enforce mobile rules, active-squad duplicates, resume, substitute, and consent', async () => {
+  process.env.RAZORPAY_KEY_SECRET = 'secret_test_123456';
+  const future = new Date(Date.now() + 30 * 60 * 1000).toISOString();
+  const past = new Date(Date.now() - 2 * 60 * 60 * 1000).toISOString();
 
-    // 3. Accept large (~2.4 MB) phone JPEG, PNG, and WebP together with EXIF/metadata stripped
-    const okForm = new FormData();
-    okForm.append('squadId', '11111111-1111-4111-8111-111111111111');
-    okForm.append('registrationToken', regToken);
-    okForm.append('proof_10000001', new Blob([makeJpegWithExif(2_400_000)], { type: 'image/jpeg' }), 'phone_photo.jpg');
-    okForm.append('proof_10000002', new Blob([makePngWithText()], { type: 'image/png' }), 'screenshot.png');
-    okForm.append('proof_10000003', new Blob([makeWebpWithExif()], { type: 'image/webp' }), 'compressed.webp');
+  const mock = createPlayerValidationMockSupabase({
+    squads: [
+      {
+        id: 'sq-confirmed',
+        squad_code: 'RGN-CONF1',
+        squad_name: 'Confirmed Squad',
+        captain_phone: '9000000001',
+        captain_email: 'conf@example.com',
+        status: 'confirmed',
+        expires_at: future,
+        manual_payment_claimed_at: null,
+        manual_payment_status: 'none',
+      },
+      {
+        id: 'sq-inflight',
+        squad_code: 'TMP-INFL1',
+        squad_name: 'Inflight Payment Squad',
+        captain_phone: '9000000002',
+        captain_email: 'inflight@example.com',
+        status: 'pending_payment',
+        expires_at: past,
+        manual_payment_claimed_at: null,
+        manual_payment_status: 'none',
+      },
+      {
+        id: 'sq-cancelled',
+        squad_code: 'TMP-CANC1',
+        squad_name: 'Cancelled Squad',
+        captain_phone: '9000000003',
+        captain_email: 'canc@example.com',
+        status: 'cancelled',
+        expires_at: future,
+        manual_payment_claimed_at: null,
+        manual_payment_status: 'none',
+      },
+      {
+        id: 'sq-resume',
+        squad_code: 'TMP-RESM1',
+        squad_name: 'Resumable Squad',
+        captain_phone: '9888888888',
+        captain_email: 'resume@example.com',
+        captain_whatsapp: '9888888888',
+        status: 'pending_payment',
+        expires_at: future,
+        manual_payment_claimed_at: null,
+        manual_payment_status: 'none',
+      },
+    ],
+    players: [
+      { id: 'p-conf-1', squad_id: 'sq-confirmed', player_name: 'Conf One', player_phone: '9876543210', player_email: 'c1@example.com', role: 'player' },
+      { id: 'p-infl-1', squad_id: 'sq-inflight', player_name: 'Infl One', player_phone: '9777777777', player_email: 'i1@example.com', role: 'player' },
+      { id: 'p-canc-1', squad_id: 'sq-cancelled', player_name: 'Canc One', player_phone: '9666666666', player_email: 'x1@example.com', role: 'player' },
+      { id: 'p-res-1', squad_id: 'sq-resume', player_name: 'Res One', player_phone: '9888888801', player_email: 'r1@example.com', role: 'player' },
+      { id: 'p-res-2', squad_id: 'sq-resume', player_name: 'Res Two', player_phone: '9888888802', player_email: 'r2@example.com', role: 'player' },
+      { id: 'p-res-3', squad_id: 'sq-resume', player_name: 'Res Three', player_phone: '9888888803', player_email: 'r3@example.com', role: 'player' },
+      { id: 'p-res-4', squad_id: 'sq-resume', player_name: 'Res Four', player_phone: '9888888804', player_email: 'r4@example.com', role: 'player' },
+    ],
+    payments: [
+      { id: 'pay-infl-1', squad_id: 'sq-inflight', razorpay_order_id: 'ord_infl', razorpay_payment_id: null, amount: 14900, status: 'created' },
+    ],
+  });
 
-    const okRes = await fetch(`${base}/api/players/upload-proofs`, { method: 'POST', body: okForm });
-    assert.equal(okRes.status, 200);
-    const okJson = (await okRes.json()) as { uploaded: Array<{ ff_uid: string; path: string }> };
-    assert.equal(okJson.uploaded.length, 3);
-    assert.equal(mock.uploadedObjects.length, 3);
-    assert.equal(mock.uploadedObjects[0].contentType, 'image/jpeg');
-    assert.equal(mock.uploadedObjects[0].body.includes('GPS_LAT_SECRET_LOCATION'), false);
-    assert.equal(mock.uploadedObjects[1].contentType, 'image/png');
-    assert.equal(mock.uploadedObjects[1].body.includes('SecretCameraApp'), false);
-    assert.equal(mock.uploadedObjects[2].contentType, 'image/webp');
-    assert.equal(mock.uploadedObjects[2].body.includes('SECRET_EXIF_BYTES'), false);
+  const app = createApp({ supabaseClient: mock as unknown as SupabaseClient, razorpayClient: null });
+  const server = app.listen(0);
+  const addr = server.address();
+  assert.ok(addr && typeof addr === 'object');
+  const base = `http://127.0.0.1:${addr.port}`;
+
+  try {
+    // 1. verify-players rejects invalid mobile (starts with 5) and intra-squad duplicates on BOTH players
+    const vpBad = await fetch(`${base}/api/verify-players`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        squadName: 'New Squad',
+        captainPhone: '9555555555',
+        players: [
+          { name: 'Player One', mobile: '5123456789', email: 'P1@Example.com', role: 'player' },
+          { name: 'Player Two', mobile: '+91 95555 55502', email: 'dup@example.com', role: 'player' },
+          { name: 'Player Three', mobile: '9555555502', email: 'DUP@example.com', role: 'player' },
+          { name: 'Player Four', mobile: '9876543210', email: 'p4@example.com', role: 'player' },
+        ],
+      }),
+    });
+    assert.equal(vpBad.status, 200);
+    const vpBadJson = (await vpBad.json()) as {
+      allValid: boolean;
+      results: Array<{ index: number; status: string; mobileError?: string; emailError?: string }>;
+    };
+    assert.equal(vpBadJson.allValid, false);
+    assert.equal(vpBadJson.results[0].status, 'invalid');
+    assert.ok(vpBadJson.results[0].mobileError?.includes('Indian mobile'));
+    assert.ok(vpBadJson.results[1].mobileError?.includes('Duplicate mobile'));
+    assert.ok(vpBadJson.results[2].mobileError?.includes('Duplicate mobile'));
+    assert.ok(vpBadJson.results[1].emailError?.includes('Duplicate email'));
+    assert.ok(vpBadJson.results[2].emailError?.includes('Duplicate email'));
+    assert.equal(vpBadJson.results[3].status, 'duplicate_in_tournament');
+    assert.equal(vpBadJson.results[3].mobileError, 'Mobile 98XXXXXX10 is already registered in another squad');
+
+    // 2. Payment-in-progress expired pending squad STILL blocks its player mobile; cancelled squad does NOT
+    const vpInflight = await fetch(`${base}/api/verify-players`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        squadName: 'Fresh Squad',
+        captainPhone: '9555555550',
+        players: [
+          { name: 'Player One', mobile: '+91 9777777777', email: 'f1@example.com', role: 'player' },
+          { name: 'Player Two', mobile: '9666666666', email: 'f2@example.com', role: 'player' },
+          { name: 'Player Three', mobile: '9555555503', email: 'f3@example.com', role: 'player' },
+          { name: 'Player Four', mobile: '9555555504', email: 'f4@example.com', role: 'player' },
+        ],
+      }),
+    });
+    const vpInflightJson = (await vpInflight.json()) as {
+      allValid: boolean;
+      results: Array<{ index: number; status: string; mobileError?: string }>;
+    };
+    assert.equal(vpInflightJson.allValid, false);
+    assert.equal(vpInflightJson.results[0].status, 'duplicate_in_tournament');
+    assert.equal(vpInflightJson.results[0].mobileError, 'Mobile 97XXXXXX77 is already registered in another squad');
+    assert.equal(vpInflightJson.results[1].status, 'ok');
+
+    // 3. Resuming squad does NOT self-conflict with its own player mobiles
+    const vpResume = await fetch(`${base}/api/verify-players`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        squadName: 'resumable squad',
+        captainPhone: '9888888888',
+        players: [
+          { name: 'Res One', mobile: '+91 9888888801', email: 'r1@example.com', role: 'player' },
+          { name: 'Res Two', mobile: '9888888802', email: 'r2@example.com', role: 'player' },
+          { name: 'Res Three', mobile: '9888888803', email: 'r3@example.com', role: 'player' },
+          { name: 'Res Four', mobile: '9888888804', email: 'r4@example.com', role: 'player' },
+          { name: '', mobile: '', email: '', role: 'substitute' },
+        ],
+      }),
+    });
+    const vpResumeJson = (await vpResume.json()) as { allValid: boolean };
+    assert.equal(vpResumeJson.allValid, true);
+
+    // 4. Register rejects missing consent (400) and partial substitute (400)
+    const baseRegBody = {
+      squad_name: 'Brand New Squad',
+      captain_name: 'Captain New',
+      captain_phone: '9444444440',
+      captain_whatsapp: '9444444440',
+      captain_email: 'newcap@example.com',
+      players: [
+        { name: 'Alpha One', mobile: '+91 9444444401', email: 'A1@Example.com', role: 'player' },
+        { name: 'Alpha Two', mobile: '9444444402', email: 'a2@example.com', role: 'player' },
+        { name: 'Alpha Three', mobile: '9444444403', email: 'a3@example.com', role: 'player' },
+        { name: 'Alpha Four', mobile: '9666666666', email: 'a4@example.com', role: 'player' },
+      ],
+    };
+
+    const noConsentRes = await fetch(`${base}/api/register`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(baseRegBody),
+    });
+    assert.equal(noConsentRes.status, 400);
+    const noConsentJson = (await noConsentRes.json()) as { error: string };
+    assert.ok(noConsentJson.error.toLowerCase().includes('permission'));
+
+    const partialSubRes = await fetch(`${base}/api/register`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        ...baseRegBody,
+        consent: true,
+        players: [
+          ...baseRegBody.players,
+          { name: 'Sub Only Name', mobile: '', email: '', role: 'substitute' },
+        ],
+      }),
+    });
+    assert.equal(partialSubRes.status, 400);
+    const partialSubJson = (await partialSubRes.json()) as { error: string };
+    assert.ok(partialSubJson.error.includes('Substitute'));
+
+    // 5. Register succeeds with empty substitute + normalizes +91 and lowercases email
+    const okRegRes = await fetch(`${base}/api/register`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        ...baseRegBody,
+        consent: true,
+        players: [
+          ...baseRegBody.players,
+          { name: '', mobile: '', email: '', role: 'substitute' },
+        ],
+      }),
+    });
+    assert.equal(okRegRes.status, 201);
+    const okRegJson = (await okRegRes.json()) as { squadId: string; squadCode: string };
+
+    const insertedPlayers = mock.tables.players.filter((p) => p.squad_id === okRegJson.squadId);
+    assert.equal(insertedPlayers.length, 4);
+    assert.equal(insertedPlayers[0].player_phone, '9444444401');
+    assert.equal(insertedPlayers[0].player_email, 'a1@example.com');
+
+    // 6. Resume via /api/register succeeds without self-conflict
+    const resumeRegRes = await fetch(`${base}/api/register`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        squad_name: 'Resumable Squad',
+        captain_name: 'Captain Resume',
+        captain_phone: '9888888888',
+        captain_whatsapp: '9888888888',
+        captain_email: 'resume@example.com',
+        consent: true,
+        players: [
+          { name: 'Res One', mobile: '9888888801', email: 'r1@example.com', role: 'player' },
+          { name: 'Res Two', mobile: '9888888802', email: 'r2@example.com', role: 'player' },
+          { name: 'Res Three', mobile: '9888888803', email: 'r3@example.com', role: 'player' },
+          { name: 'Res Four', mobile: '9888888804', email: 'r4@example.com', role: 'player' },
+        ],
+      }),
+    });
+    assert.equal(resumeRegRes.status, 201);
+    const resumeRegJson = (await resumeRegRes.json()) as { squadId: string };
+    assert.equal(resumeRegJson.squadId, 'sq-resume');
+
+    // 7. Public endpoints & lookup/verify never expose raw player phones or emails
+    const statusPubRes = await fetch(`${base}/api/status/RGN-CONF1`);
+    assert.equal(statusPubRes.status, 200);
+    const statusPubText = await statusPubRes.text();
+    assert.equal(statusPubText.includes('9876543210'), false);
+    assert.equal(statusPubText.includes('c1@example.com'), false);
+
+    const availRes = await fetch(`${base}/api/registration/availability`);
+    assert.equal(availRes.status, 200);
+    const availText = await availRes.text();
+    assert.equal(availText.includes('9876543210'), false);
+    assert.equal(availText.includes('c1@example.com'), false);
+
+    const lookupRes = await fetch(`${base}/api/status/lookup`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ squadCode: 'RGN-CONF1', phone: '9000000001' }),
+    });
+    assert.equal(lookupRes.status, 200);
+    const lookupText = await lookupRes.text();
+    assert.equal(lookupText.includes('9876543210'), false);
+    assert.equal(lookupText.includes('c1@example.com'), false);
+    assert.equal(lookupText.includes('98XXXXXX10'), true);
+
+    const sig = crypto
+      .createHmac('sha256', process.env.RAZORPAY_KEY_SECRET!)
+      .update('ord_infl|pay_infl_verify_1')
+      .digest('hex');
+    const verifyRes = await fetch(`${base}/api/payment/verify`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        razorpay_order_id: 'ord_infl',
+        razorpay_payment_id: 'pay_infl_verify_1',
+        razorpay_signature: sig,
+      }),
+    });
+    assert.equal(verifyRes.status, 200);
+    const verifyText = await verifyRes.text();
+    assert.equal(verifyText.includes('9777777777'), false);
+    assert.equal(verifyText.includes('i1@example.com'), false);
+    assert.equal(verifyText.includes('97XXXXXX77'), true);
   } finally {
     server.close();
   }

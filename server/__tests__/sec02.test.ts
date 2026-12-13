@@ -21,10 +21,10 @@ interface MockSquad {
 interface MockPlayer {
   id: string;
   squad_id: string;
-  ign: string;
-  ff_uid: string;
+  player_name: string;
+  player_phone: string;
+  player_email: string;
   role: 'player' | 'substitute';
-  proof_url: string | null;
 }
 
 interface MockPayment {
@@ -364,10 +364,10 @@ test('SEC-02.2 & 02.3: create-order sets 24h grace and verify confirms even afte
       },
     ],
     players: [
-      { id: 'pl-1', squad_id: 'sq-hold', ign: 'P1', ff_uid: '10000001', role: 'player', proof_url: 'sq-hold/1.jpg' },
-      { id: 'pl-2', squad_id: 'sq-hold', ign: 'P2', ff_uid: '10000002', role: 'player', proof_url: 'sq-hold/2.jpg' },
-      { id: 'pl-3', squad_id: 'sq-hold', ign: 'P3', ff_uid: '10000003', role: 'player', proof_url: 'sq-hold/3.jpg' },
-      { id: 'pl-4', squad_id: 'sq-hold', ign: 'P4', ff_uid: '10000004', role: 'player', proof_url: 'sq-hold/4.jpg' },
+      { id: 'pl-1', squad_id: 'sq-hold', player_name: 'Player One', player_phone: '9000000101', player_email: 'p1@test.local', role: 'player' },
+      { id: 'pl-2', squad_id: 'sq-hold', player_name: 'Player Two', player_phone: '9000000102', player_email: 'p2@test.local', role: 'player' },
+      { id: 'pl-3', squad_id: 'sq-hold', player_name: 'Player Three', player_phone: '9000000103', player_email: 'p3@test.local', role: 'player' },
+      { id: 'pl-4', squad_id: 'sq-hold', player_name: 'Player Four', player_phone: '9000000104', player_email: 'p4@test.local', role: 'player' },
     ],
   });
 

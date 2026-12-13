@@ -5,13 +5,6 @@ import type Razorpay from 'razorpay';
 import { createApp } from '../app.js';
 import { issueRegistrationToken, verifyRegistrationToken } from '../lib/registrationToken.js';
 
-function makeValidPng(): Buffer {
-  return Buffer.from(
-    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==',
-    'base64'
-  );
-}
-
 function createSec06MockSupabase() {
   const settings = { id: 1, registration_open: true, max_squads: 32, use_manual_payment: false };
   const squads: Array<Record<string, unknown>> = [];
@@ -101,19 +94,19 @@ function createSec06MockSupabase() {
           expires_at: new Date(Date.now() + expiryMin * 60_000).toISOString(),
         };
         squads.push(newSq);
-        for (const p of (params.p_players as Array<Record<string, unknown>>)) {
-          players.push({ id: `pl-${seq++}`, squad_id: newSq.id, proof_url: null, ...p });
+        for (const p of (params.p_players as Array<{ name: string; mobile: string; email: string; role: string }>)) {
+          players.push({
+            id: `pl-${seq++}`,
+            squad_id: newSq.id,
+            player_name: p.name,
+            player_phone: p.mobile,
+            player_email: p.email,
+            role: p.role,
+          });
         }
         return { data: [{ squad_id: newSq.id, squad_code: newSq.squad_code, status: 'pending_payment' }], error: null };
       }
       return { data: null, error: null };
-    },
-    storage: {
-      from() {
-        return {
-          async upload() { return { error: null }; },
-        };
-      },
     },
   };
 }
@@ -137,7 +130,7 @@ test('SEC-06: verifyRegistrationToken enforces signature, squadId binding, and e
   if (!expired.ok) assert.equal(expired.status, 401);
 });
 
-test('SEC-06: upload-proofs and manual-claim enforce token while preserving resume, retry-payment, CORS, and 30m/24h holds', async () => {
+test('SEC-06: manual-claim enforces token without proof uploads while preserving resume, retry-payment, CORS, and 30m/24h holds', async () => {
   const mock = createSec06MockSupabase();
   let orderCounter = 1;
   const mockRazorpay = {
@@ -165,11 +158,12 @@ test('SEC-06: upload-proofs and manual-claim enforce token while preserving resu
       captain_phone: '9876543210',
       captain_whatsapp: '9876543210',
       captain_email: 'token@example.com',
+      consent: true,
       players: [
-        { ign: 'T1', ff_uid: '50000001', role: 'player' },
-        { ign: 'T2', ff_uid: '50000002', role: 'player' },
-        { ign: 'T3', ff_uid: '50000003', role: 'player' },
-        { ign: 'T4', ff_uid: '50000004', role: 'player' },
+        { name: 'Token One', mobile: '9500000001', email: 't1@example.com', role: 'player' },
+        { name: 'Token Two', mobile: '9500000002', email: 't2@example.com', role: 'player' },
+        { name: 'Token Three', mobile: '9500000003', email: 't3@example.com', role: 'player' },
+        { name: 'Token Four', mobile: '9500000004', email: 't4@example.com', role: 'player' },
       ],
     };
 
@@ -182,36 +176,7 @@ test('SEC-06: upload-proofs and manual-claim enforce token while preserving resu
     const regJson = (await regRes.json()) as { squadId: string; registrationToken: string };
     assert.ok(regJson.registrationToken);
 
-    // 2. Upload without token MUST fail (401), with wrong squad token MUST fail (403)
-    const noTokForm = new FormData();
-    noTokForm.append('squadId', regJson.squadId);
-    noTokForm.append('proof_50000001', new Blob([makeValidPng()], { type: 'image/png' }), 'p1.png');
-    const noTokRes = await fetch(`${base}/api/players/upload-proofs`, { method: 'POST', body: noTokForm });
-    assert.equal(noTokRes.status, 401);
-
-    const wrongTokForm = new FormData();
-    wrongTokForm.append('squadId', regJson.squadId);
-    wrongTokForm.append('registrationToken', issueRegistrationToken('other-squad-id')!);
-    wrongTokForm.append('proof_50000001', new Blob([makeValidPng()], { type: 'image/png' }), 'p1.png');
-    const wrongTokRes = await fetch(`${base}/api/players/upload-proofs`, { method: 'POST', body: wrongTokForm });
-    assert.equal(wrongTokRes.status, 403);
-
-    // 3. Valid upload with registrationToken in FormData (cross-origin CORS style) succeeds
-    const validForm = new FormData();
-    validForm.append('squadId', regJson.squadId);
-    validForm.append('registrationToken', regJson.registrationToken);
-    for (let i = 1; i <= 4; i++) {
-      validForm.append(`proof_5000000${i}`, new Blob([makeValidPng()], { type: 'image/png' }), `p${i}.png`);
-    }
-    const upRes = await fetch(`${base}/api/players/upload-proofs`, {
-      method: 'POST',
-      headers: { Origin: 'http://localhost:5173' },
-      body: validForm,
-    });
-    assert.equal(upRes.status, 200);
-    assert.equal(upRes.headers.get('access-control-allow-origin'), 'http://localhost:5173');
-
-    // 4. Create order -> extends hold to 24h; retry-payment reuses same order
+    // 2. Create order -> extends hold to 24h; retry-payment reuses same order (no proofs required)
     const ord1 = await fetch(`${base}/api/payment/create-order`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -232,25 +197,36 @@ test('SEC-06: upload-proofs and manual-claim enforce token while preserving resu
     const ord2Json = (await ord2.json()) as { orderId: string };
     assert.equal(ord2Json.orderId, ord1Json.orderId);
 
-    // 5. Simulate page reload & resume -> returns fresh registrationToken and preserves 24h hold
+    // 3. Simulate page reload & resume -> returns fresh registrationToken and preserves 24h hold
     const resumeRes = await fetch(`${base}/api/register`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', Origin: 'http://localhost:5173' },
       body: JSON.stringify(regPayload),
     });
     assert.equal(resumeRes.status, 201);
+    assert.equal(resumeRes.headers.get('access-control-allow-origin'), 'http://localhost:5173');
     const resumeJson = (await resumeRes.json()) as { squadId: string; registrationToken: string };
-    assert.equal(resumeJson.squadId, regJson.squadId);
+    assert.equal(resumeRegIdCheck(resumeJson.squadId, regJson.squadId), true);
     assert.ok(resumeJson.registrationToken);
     assert.ok(new Date(String(mock.squads[0].expires_at)).getTime() >= Date.now() + 23 * 60 * 60 * 1000);
 
-    // 6. Manual claim rejects missing token (401) and accepts valid resumed token (200)
+    // 4. Manual claim rejects missing/wrong token (401/403) and accepts valid resumed token (200) without proofs
     const badClaim = await fetch(`${base}/api/register/manual-claim`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ squadId: resumeJson.squadId }),
     });
     assert.equal(badClaim.status, 401);
+
+    const wrongClaim = await fetch(`${base}/api/register/manual-claim`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        squadId: resumeJson.squadId,
+        registrationToken: issueRegistrationToken('other-squad-id'),
+      }),
+    });
+    assert.equal(wrongClaim.status, 403);
 
     const okClaim = await fetch(`${base}/api/register/manual-claim`, {
       method: 'POST',
@@ -265,3 +241,7 @@ test('SEC-06: upload-proofs and manual-claim enforce token while preserving resu
     server.close();
   }
 });
+
+function resumeRegIdCheck(a: string, b: string): boolean {
+  return a === b;
+}
