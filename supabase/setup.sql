@@ -877,7 +877,7 @@ begin
       expires_at = greatest(expires_at, now() + v_expiry)
     where id = v_squad_id;
 
-    delete from public.players where squad_id = v_squad_id;
+    delete from public.players p where p.squad_id = v_squad_id;
 
     insert into public.players (squad_id, player_name, player_phone, player_email, role)
     select
