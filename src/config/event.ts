@@ -109,8 +109,9 @@ export const EVENT_CONFIG = {
 
     eligibility: [
       {
-        label: 'FREE FIRE UID',
-        value: 'Valid numeric Free Fire UID required for every registered player.',
+        label: 'REACHABLE PLAYERS',
+        value:
+          'Every registered player must be a real person reachable on the 10-digit Indian mobile number and email address submitted.',
         isPlaceholder: false,
       },
       {
@@ -133,7 +134,8 @@ export const EVENT_CONFIG = {
     squadChecklist: [
       {
         title: '4 STARTING PLAYERS (MANDATORY)',
-        detail: 'Exact In-Game Name (IGN) and numeric Free Fire UID for all 4 starters.',
+        detail:
+          'Full name, 10-digit Indian mobile number, and email address for all 4 starters (with their permission to share).',
       },
       {
         title: '1 OPTIONAL SUBSTITUTE',
@@ -212,7 +214,8 @@ export const EVENT_CONFIG = {
     {
       step: '01',
       title: 'REGISTER',
-      description: 'Enter your squad name, tag, captain contact, and 4 Free Fire UIDs.',
+      description:
+        'Enter your squad name, captain contact, and name, mobile & email for all 4 starters.',
     },
     {
       step: '02',
@@ -253,11 +256,12 @@ export const EVENT_CONFIG = {
       title: 'PROHIBITED ACTIONS (HACKS, EMULATORS, TEAMING)',
       rune: 'ᚦ',
       draftStatus: 'DRAFT – TO BE CONFIRMED',
-      summary: 'Strict ban on cheats, unauthorized hardware, and collusion.',
+      summary: 'Strict ban on cheats, unauthorized hardware, collusion, and fake player details.',
       items: [
         'DRAFT – TO BE CONFIRMED: Hacks, aimbots, wallhacks, panel/config file edits, GFX tools, or macro scripts are strictly prohibited.',
         'DRAFT – TO BE CONFIRMED: PC emulators, iPad/tablet advantages (if mobile-only is enforced), and external physical triggers are not permitted.',
         'DRAFT – TO BE CONFIRMED: Cross-squad teaming, intentional feeding, stream sniping, or exploiting map/character bugs will incur an immediate ban.',
+        'DRAFT – TO BE CONFIRMED: Submitting false or unreachable phone numbers, impersonating another player, or registering players without their permission is prohibited.',
       ],
     },
     {
@@ -267,9 +271,9 @@ export const EVENT_CONFIG = {
       draftStatus: 'DRAFT – TO BE CONFIRMED',
       summary: 'Violations leading to immediate bracket forfeiture.',
       items: [
-        'DRAFT – TO BE CONFIRMED: Playing with an unregistered UID, account sharing, or ringing for another squad leads to instant disqualification.',
+        'DRAFT – TO BE CONFIRMED: All registered players must be real people reachable on the mobile numbers and emails given; providing false, fake, or duplicate player details, account sharing, or ringing for another squad leads to instant disqualification.',
         'DRAFT – TO BE CONFIRMED: Failing to enter the custom room within 10 minutes of Room ID/Password release results in a walkover loss.',
-        'DRAFT – TO BE CONFIRMED: Refusing an admin POV/device verification check or falsifying screenshots triggers permanent tournament removal.',
+        'DRAFT – TO BE CONFIRMED: Refusing an admin POV/device verification check or contact check triggers permanent tournament removal.',
       ],
     },
     {
@@ -301,9 +305,9 @@ export const EVENT_CONFIG = {
       title: 'ELIGIBILITY & AGE',
       rune: 'ᛟ',
       draftStatus: 'DRAFT – TO BE CONFIRMED',
-      summary: 'Age guidelines, server residency, and roster lock rules.',
+      summary: 'Age guidelines, server residency, reachable contacts, and roster lock rules.',
       items: [
-        'DRAFT – TO BE CONFIRMED: Players must compete on the Free Fire India server with a valid UID meeting the confirmed minimum level threshold.',
+        'DRAFT – TO BE CONFIRMED: Players must be real individuals reachable on the Indian mobile numbers and emails provided, competing on the Free Fire India server and meeting the confirmed minimum level threshold.',
         'DRAFT – TO BE CONFIRMED: Minimum age requirement (e.g., 16+ or parental/guardian consent for minors) to be finalized prior to tournament kickoff.',
         'DRAFT – TO BE CONFIRMED: Once registration closes on 18 December 2026 (23:59 IST), squad rosters are locked and cannot be swapped.',
       ],

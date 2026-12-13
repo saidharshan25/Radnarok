@@ -11,16 +11,17 @@ const PRIVACY_SECTIONS = [
     title: '1. Information We Collect',
     items: [
       'Captain details: full name, mobile phone number, WhatsApp number, and email address.',
-      'Player details: Free Fire In-Game Names (IGNs), numeric Free Fire UIDs, and uploaded in-game profile screenshots.',
+      'Player details: full name, 10-digit Indian mobile number, and email address for each of the 4 starting players and the optional substitute.',
+      'Permission consent: confirmation from the squad captain that each registered player has given permission to share their name, mobile number, and email with Velom Visuals for this tournament.',
       'Payment records: Razorpay order ID, payment ID, entry amount (₹149), and payment verification status.',
-      'Browser storage: temporary non-sensitive registration draft progress in sessionStorage (phone, email, and screenshots are never stored there), plus authentication session tokens for signed-in organizers and verified captains.',
+      'Browser storage: temporary registration draft progress stored in tab-scoped sessionStorage (cleared automatically upon confirmation), plus authentication session tokens for signed-in organizers and verified captains.',
     ],
   },
   {
     title: '2. Why We Collect This Information',
     items: [
-      'To register your squad, verify that no duplicate squad names, phone numbers, emails, or Free Fire UIDs enter the bracket, and issue your official Squad Code.',
-      'To review player profile screenshots for fair-play and eligibility screening.',
+      'To register your squad, verify that no duplicate squad names, captain contacts, or player mobile numbers enter active tournament slots, and issue your official Squad Code.',
+      'To contact registered players or captains if tournament verification, scheduling updates, or dispute checks are required.',
       'To send one-time Captain Vault Magic Links so confirmed captains can view private match room IDs and passwords.',
       'To coordinate match timings on WhatsApp/Discord and disburse tournament prizes to winning captains.',
     ],
@@ -28,15 +29,16 @@ const PRIVACY_SECTIONS = [
   {
     title: '3. Who Can See Your Information & Payment Handling',
     items: [
-      'Only authorized Velom Visuals tournament organizers and referees can access captain contact numbers, email addresses, payment records, and private player screenshots.',
-      'Public tournament pages (Leaderboard and Live Arena) display only squad names, Squad Codes, match fixtures, and scores—never personal phone numbers, emails, or screenshots.',
+      'Only authorized Velom Visuals tournament organizers and referees can access captain and player contact numbers, email addresses, and payment records inside the protected admin console.',
+      'Public tournament pages (Leaderboard and Live Arena) display only squad names, Squad Codes, match fixtures, and scores—never player or captain phone numbers or email addresses.',
+      'Confirmation and status lookup views mask player mobile numbers (e.g. 98XXXXXX10) and never display player email addresses; the downloadable Digital Entry Pass displays only player names.',
       'Online entry payments are processed directly by Razorpay. Velom Visuals does not collect, process, or store your card numbers, CVV, bank passwords, or UPI PINs.',
     ],
   },
   {
     title: '4. Data Retention',
     items: [
-      '[TODO: Specify exact retention period — e.g., player screenshots and captain contact details will be deleted within X days after tournament completion and prize settlement, except basic payment records required for accounting/tax compliance.]',
+      '[TODO: Specify exact retention period — e.g., player and captain contact details will be deleted within X days after tournament completion and prize settlement, except basic payment records required for accounting/tax compliance.]',
     ],
   },
   {

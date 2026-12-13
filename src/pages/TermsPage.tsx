@@ -10,7 +10,7 @@ const SECTIONS = [
   {
     title: '1. Tournament Eligibility',
     items: [
-      'Participation in RAGNAROK – THE LAST STAND is open to players competing on the Free Fire India Server using valid numeric Free Fire UIDs.',
+      'Participation in RAGNAROK – THE LAST STAND is open to real players competing on the Free Fire India Server using their real name, reachable 10-digit Indian mobile number, and email address.',
       '[TODO: Confirm minimum player age requirement (e.g. 16+ or verified parental/guardian consent for minors) and minimum in-game account level.]',
       'All matches must be played on mobile smartphones only. Emulators, external physical triggers, hacks, configs, or third-party scripts are strictly prohibited.',
     ],
@@ -19,7 +19,7 @@ const SECTIONS = [
     title: '2. One Squad Per Captain & Roster Rules',
     items: [
       'Each squad consists of 4 mandatory starting players and up to 1 optional substitute.',
-      'Only one squad registration is permitted per captain phone number, captain email address, squad name, and individual Free Fire UID.',
+      'Only one squad registration is permitted per captain phone number, captain email address, squad name, and individual player mobile number.',
       'Once registration closes or payment is verified, rosters are locked unless an organizer approves an emergency pre-match correction.',
     ],
   },
@@ -41,7 +41,7 @@ const SECTIONS = [
   {
     title: '5. Organizer Rights (Disqualification & Schedule Changes)',
     items: [
-      'Velom Visuals reserves the right to disqualify any player or squad found violating fair-play rules, submitting falsified profile screenshots, sharing custom room credentials, or failing to check in on time.',
+      'Velom Visuals reserves the right to disqualify any player or squad found violating fair-play rules, submitting false or unreachable player contact details, sharing custom room credentials, or failing to check in on time.',
       'Organizers may adjust match timings, bracket format, map pool, or server schedules in case of technical outages, Free Fire server maintenance, or unforeseen operational issues.',
     ],
   },
