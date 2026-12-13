@@ -17,6 +17,7 @@ import {
   DigitalEntryPass,
   type ConfirmedPlayer,
 } from '../components/register/DigitalEntryPass';
+import { UpiPaymentBox } from '../components/register/UpiPaymentBox';
 import { Badge, Card, NeonButton, ParallaxBackground } from '../components/ui';
 import { EVENT_CONFIG } from '../config/event';
 import { API_ERROR_MESSAGES, ApiError, apiFetch } from '../lib/api';
@@ -24,11 +25,14 @@ import { haptic } from '../lib/haptics';
 import { maskMobile } from '../lib/playerContact';
 
 interface LookupResult {
+  squadId?: string;
+  registrationToken?: string;
   squadCode: string;
   squadName: string;
   captainName: string;
   status: 'pending_payment' | 'confirmed' | 'cancelled' | 'disqualified';
   manualPaymentStatus?: 'none' | 'under_review' | 'rejected' | 'confirmed';
+  rejectReason?: string | null;
   createdAt: string;
   players: ConfirmedPlayer[];
 }
@@ -289,10 +293,10 @@ export function StatusPage() {
               <p className="text-sm leading-relaxed text-zinc-300">
                 {result.status === 'pending_payment' &&
                 result.manualPaymentStatus === 'under_review'
-                  ? 'We received your payment claim and are verifying it against our Razorpay dashboard. Do not pay again — check back in a few minutes or message us on WhatsApp if urgent.'
+                  ? 'Confirmation can take a few hours. You will see your entry pass on the status page once confirmed.'
                   : result.status === 'pending_payment' &&
                       result.manualPaymentStatus === 'rejected'
-                    ? 'Your previous payment claim could not be verified. Please re-pay ₹149 using your Squad Code or contact us on WhatsApp for help.'
+                    ? 'Your previous payment transaction ID could not be verified. Check the reason below and submit a corrected 12-digit UTR.'
                     : meta.message}
               </p>
 
@@ -314,6 +318,36 @@ export function StatusPage() {
                   </div>
                 ))}
               </div>
+
+              {result.status === 'pending_payment' &&
+                result.manualPaymentStatus !== 'under_review' &&
+                result.squadId &&
+                result.registrationToken && (
+                  <div className="pt-1">
+                    <UpiPaymentBox
+                      squadId={result.squadId}
+                      squadCode={result.squadCode}
+                      registrationToken={result.registrationToken}
+                      rejectReason={
+                        result.manualPaymentStatus === 'rejected'
+                          ? result.rejectReason ||
+                            'Previous UTR could not be verified. Please double-check and submit a valid 12-digit UTR.'
+                          : null
+                      }
+                      onSubmitted={() => {
+                        setResult((prev) =>
+                          prev
+                            ? {
+                                ...prev,
+                                manualPaymentStatus: 'under_review',
+                                rejectReason: null,
+                              }
+                            : prev
+                        );
+                      }}
+                    />
+                  </div>
+                )}
 
               {result.status === 'confirmed' && (
                 <div className="space-y-4 pt-1">

@@ -6,27 +6,17 @@ import {
   ArrowRight,
   CheckCircle2,
   Clock,
-  Copy,
-  CreditCard,
   Edit3,
-  ExternalLink,
-  Instagram,
   Loader2,
   Lock,
   MessageCircle,
   RefreshCw,
-  Share2,
-  ShieldAlert,
   UserPlus,
   Users,
   XCircle,
-  Zap,
 } from 'lucide-react';
 import { PageTransition } from '../components/layout/PageTransition';
-import {
-  DigitalEntryPass,
-  type ConfirmedPlayer,
-} from '../components/register/DigitalEntryPass';
+import { UpiPaymentBox } from '../components/register/UpiPaymentBox';
 import { PageMeta } from '../components/seo/PageMeta';
 import {
   Badge,
@@ -34,50 +24,14 @@ import {
   NeonButton,
   ParallaxBackground,
 } from '../components/ui';
-import { EVENT_CONFIG, PAYMENT_PAGE_URL, REGISTRATION_DEADLINE } from '../config/event';
+import { EVENT_CONFIG, REGISTRATION_DEADLINE } from '../config/event';
 import {
   API_ERROR_MESSAGES,
   ApiError,
   apiFetch,
 } from '../lib/api';
 import { haptic } from '../lib/haptics';
-import { EMAIL_RE, maskMobile, normalizeIndianMobile } from '../lib/playerContact';
-
-interface RazorpaySuccessResponse {
-  razorpay_order_id: string;
-  razorpay_payment_id: string;
-  razorpay_signature: string;
-}
-
-interface RazorpayOptions {
-  key: string;
-  amount: number;
-  currency: string;
-  name: string;
-  description: string;
-  order_id: string;
-  prefill?: {
-    name?: string;
-    email?: string;
-    contact?: string;
-  };
-  notes?: Record<string, string>;
-  theme?: { color?: string };
-  handler: (response: RazorpaySuccessResponse) => void;
-  modal?: { ondismiss?: () => void };
-}
-
-declare global {
-  interface Window {
-    Razorpay?: new (options: RazorpayOptions) => {
-      open: () => void;
-      on: (
-        event: 'payment.failed',
-        handler: (resp: { error?: { description?: string; reason?: string } }) => void
-      ) => void;
-    };
-  }
-}
+import { EMAIL_RE, normalizeIndianMobile } from '../lib/playerContact';
 
 interface AvailabilityState {
   loading: boolean;
@@ -87,7 +41,6 @@ interface AvailabilityState {
   reason: string;
   confirmedCount: number;
   maxSquads: number;
-  useManualPayment?: boolean;
 }
 
 interface PlayerForm {
@@ -228,19 +181,14 @@ export function RegisterPage() {
     Boolean(initialDraft?.confirmPlayerConsent)
   );
 
-  // Step 4: Server & Payment state
+  // Step 4: Server & UPI Payment state
   const [createdSquadId, setCreatedSquadId] = useState<string | null>(null);
+  const [createdSquadCode, setCreatedSquadCode] = useState<string | null>(null);
   const [registrationToken, setRegistrationToken] = useState<string | null>(null);
   const [processing, setProcessing] = useState(false);
-  const [checkoutOpen, setCheckoutOpen] = useState(false);
-  const [verifying, setVerifying] = useState(false);
-  const [manualSquadCode, setManualSquadCode] = useState<string | null>(null);
-  const [manualUnderReview, setManualUnderReview] = useState(false);
-  const [manualClaiming, setManualClaiming] = useState(false);
-  const [copiedManualCode, setCopiedManualCode] = useState(false);
+  const [upiUnderReview, setUpiUnderReview] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [invalidField, setInvalidField] = useState<string | null>(null);
-  const [copiedShare, setCopiedShare] = useState(false);
   const [draftRestored, setDraftRestored] = useState(() =>
     Boolean(
       initialDraft &&
@@ -256,14 +204,6 @@ export function RegisterPage() {
   const skipInitialPersist = useRef(true);
   const payInFlight = useRef(false);
 
-  // Success screen
-  const [confirmedSquad, setConfirmedSquad] = useState<{
-    id: string;
-    squadCode: string;
-    squadName: string;
-    players: ConfirmedPlayer[];
-  } | null>(null);
-
   useEffect(() => {
     let active = true;
     const controller = new AbortController();
@@ -274,7 +214,6 @@ export function RegisterPage() {
       reason?: string;
       confirmedCount?: number;
       maxSquads?: number;
-      useManualPayment?: boolean;
     }>('/api/registration/availability', {
       signal: controller.signal,
       cache: 'no-store',
@@ -288,7 +227,6 @@ export function RegisterPage() {
           reason: data.reason ?? 'open',
           confirmedCount: data.confirmedCount ?? 0,
           maxSquads: data.maxSquads ?? EVENT_CONFIG.tournament.squadCapacity,
-          useManualPayment: Boolean(data.useManualPayment),
         });
       })
       .catch(() => {
@@ -699,301 +637,82 @@ export function RegisterPage() {
     }
   };
 
-  const handleStepNext = (targetStep: 2 | 4) => {
-    if (targetStep === 2 && !validateStep1()) return;
-    if (targetStep === 4) {
-      if (!agreeRules || !confirmAge || !confirmPlayerConsent) {
-        setError(
-          'Please accept the Rules & Refund Policy, confirm player age eligibility, and confirm player data consent.'
-        );
-        return;
-      }
-      setError(null);
-    }
-    setStep(targetStep);
-    haptic('tap');
-    window.scrollTo({ top: 0, behavior: 'smooth' });
-  };
-
-  const handlePayNow = async () => {
-    if (payInFlight.current) return;
+  const registerOrResumeSquad = async (): Promise<boolean> => {
+    if (payInFlight.current) return false;
     payInFlight.current = true;
     setError(null);
     setProcessing(true);
 
     try {
-      let squadId = createdSquadId;
-      let regToken = registrationToken;
-
-      // 1. Register squad + players atomically on server
-      if (!squadId || !regToken) {
-        const regData = await apiFetch<{
-          squadId: string;
-          squadCode: string;
-          status: string;
-          registrationToken: string;
-        }>('/api/register', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            squad_name: squadName.trim(),
-            captain_name: captainName.trim(),
-            captain_phone: captainPhone.trim(),
-            captain_whatsapp: effectiveWhatsapp.trim(),
-            captain_email: captainEmail.trim(),
-            consent: confirmPlayerConsent,
-            players: buildPlayersPayload(),
-          }),
-        });
-
-        squadId = regData.squadId;
-        regToken = regData.registrationToken;
-        setCreatedSquadId(squadId);
-        setRegistrationToken(regToken);
-      }
-
-      // 2. Create server-enforced Razorpay order (14900 paise)
-      const orderData = await apiFetch<{
-        orderId: string;
-        amount: number;
-        currency: string;
-        keyId?: string;
+      const regData = await apiFetch<{
         squadId: string;
-      }>('/api/payment/create-order', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ squadId }),
-      });
-
-      const keyId = orderData.keyId || import.meta.env.VITE_RAZORPAY_KEY_ID;
-      if (!window.Razorpay || !keyId) {
-        throw new Error(
-          'Razorpay Checkout SDK or VITE_RAZORPAY_KEY_ID is missing. Check environment setup.'
-        );
-      }
-
-      // 3. Open Razorpay Checkout modal
-      const checkout = new window.Razorpay({
-        key: keyId,
-        amount: orderData.amount,
-        currency: orderData.currency,
-        name: EVENT_CONFIG.brand.presenter,
-        description: `${EVENT_CONFIG.tournament.fullTitle} · Squad Entry`,
-        order_id: orderData.orderId,
-        prefill: {
-          name: captainName.trim(),
-          email: captainEmail.trim(),
-          contact: captainPhone.trim(),
-        },
-        notes: {
-          support_email: EVENT_CONFIG.contact.primaryEmail,
-          support_phone: EVENT_CONFIG.contact.phoneDisplay,
-        },
-        theme: { color: '#FF5A1F' },
-        handler: async (paymentResp: RazorpaySuccessResponse) => {
-          setCheckoutOpen(false);
-          setVerifying(true);
-          setError(null);
-          try {
-            const verifyData = await apiFetch<{
-              verified: boolean;
-              orphanRecorded?: boolean;
-              message?: string;
-              squad?: {
-                id: string;
-                squadCode: string;
-                squadName: string;
-                players: ConfirmedPlayer[];
-              };
-            }>('/api/payment/verify', {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify(paymentResp),
-            });
-            if (!verifyData.verified) {
-              throw new Error(
-                `Payment signature verification failed. Contact ${EVENT_CONFIG.contact.primaryEmail} with your payment ID.`
-              );
-            }
-            if (verifyData.orphanRecorded || !verifyData.squad) {
-              setError(
-                verifyData.message ||
-                  `Your payment was verified, but slot recovery is needed. Contact ${EVENT_CONFIG.contact.primaryEmail} with your payment ID.`
-              );
-              return;
-            }
-            setConfirmedSquad(verifyData.squad);
-            setDraftRestored(false);
-            try {
-              window.sessionStorage.removeItem(DRAFT_KEY);
-            } catch {
-              // Ignore storage failures.
-            }
-            haptic('success');
-          } catch (verifyErr) {
-            setError(
-              verifyErr instanceof ApiError
-                ? verifyErr.message
-                : verifyErr instanceof Error &&
-                    verifyErr.message.startsWith('Payment signature verification failed')
-                  ? verifyErr.message
-                  : API_ERROR_MESSAGES.SERVER_ERROR
-            );
-          } finally {
-            setVerifying(false);
-          }
-        },
-        modal: {
-          ondismiss: () => {
-            setCheckoutOpen(false);
-            setProcessing(false);
-          },
-        },
-      });
-
-      checkout.on('payment.failed', (failResp) => {
-        setCheckoutOpen(false);
-        setProcessing(false);
-        const reason = failResp.error?.description || failResp.error?.reason || 'Payment declined.';
-        setError(`Payment failed: ${reason} You can safely retry ₹149 payment below.`);
-      });
-
-      setCheckoutOpen(true);
-      checkout.open();
-      setProcessing(false);
-    } catch (err) {
-      if (err instanceof ApiError && err.status === 401) {
-        setRegistrationToken(null);
-      }
-      const msg =
-        err instanceof ApiError
-          ? err.message
-          : err instanceof Error && err.message.startsWith('Razorpay Checkout SDK')
-            ? err.message
-            : API_ERROR_MESSAGES.UNREACHABLE;
-      setError(msg);
-      setProcessing(false);
-      haptic('error');
-    } finally {
-      payInFlight.current = false;
-    }
-  };
-
-  const handleManualPrepare = async () => {
-    if (payInFlight.current) return;
-    payInFlight.current = true;
-    setError(null);
-    setProcessing(true);
-
-    try {
-      let squadId = createdSquadId;
-      let squadCode = manualSquadCode;
-      let regToken = registrationToken;
-
-      if (!squadId || !squadCode || !regToken) {
-        const regData = await apiFetch<{
-          squadId: string;
-          squadCode: string;
-          status: string;
-          registrationToken: string;
-        }>('/api/register', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            squad_name: squadName.trim(),
-            captain_name: captainName.trim(),
-            captain_phone: captainPhone.trim(),
-            captain_whatsapp: effectiveWhatsapp.trim(),
-            captain_email: captainEmail.trim(),
-            consent: confirmPlayerConsent,
-            players: buildPlayersPayload(),
-          }),
-        });
-
-        squadId = regData.squadId;
-        squadCode = regData.squadCode;
-        regToken = regData.registrationToken;
-        setCreatedSquadId(squadId);
-        setManualSquadCode(squadCode);
-        setRegistrationToken(regToken);
-      }
-
-      haptic('success');
-    } catch (err) {
-      if (err instanceof ApiError && err.status === 401) {
-        setRegistrationToken(null);
-      }
-      setError(err instanceof ApiError ? err.message : API_ERROR_MESSAGES.UNREACHABLE);
-      haptic('error');
-    } finally {
-      setProcessing(false);
-      payInFlight.current = false;
-    }
-  };
-
-  const handleManualClaim = async () => {
-    if (!createdSquadId || manualClaiming) return;
-    setError(null);
-    setManualClaiming(true);
-    try {
-      await apiFetch<{ ok: boolean }>('/api/register/manual-claim', {
+        squadCode: string;
+        status: string;
+        registrationToken: string;
+      }>('/api/register', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          squadId: createdSquadId,
-          registrationToken,
+          squad_name: squadName.trim(),
+          captain_name: captainName.trim(),
+          captain_phone: captainPhone.trim(),
+          captain_whatsapp: effectiveWhatsapp.trim(),
+          captain_email: captainEmail.trim(),
+          consent: confirmPlayerConsent,
+          players: buildPlayersPayload(),
         }),
       });
-      setManualUnderReview(true);
-      setDraftRestored(false);
-      try {
-        window.sessionStorage.removeItem(DRAFT_KEY);
-      } catch {
-        // Ignore storage failures.
-      }
-      haptic('success');
+
+      setCreatedSquadId(regData.squadId);
+      setCreatedSquadCode(regData.squadCode);
+      setRegistrationToken(regData.registrationToken);
+      return true;
     } catch (err) {
       if (err instanceof ApiError && err.status === 401) {
         setRegistrationToken(null);
       }
       setError(err instanceof ApiError ? err.message : API_ERROR_MESSAGES.UNREACHABLE);
       haptic('error');
+      return false;
     } finally {
-      setManualClaiming(false);
+      setProcessing(false);
+      payInFlight.current = false;
     }
   };
 
-  const handleCopyManualCode = async () => {
-    if (!manualSquadCode) return;
+  const handleStepNext = async (targetStep: 2 | 4) => {
+    if (targetStep === 2) {
+      if (!validateStep1()) return;
+      setStep(2);
+      haptic('tap');
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      return;
+    }
+
+    if (!agreeRules || !confirmAge || !confirmPlayerConsent) {
+      setError(
+        'Please accept the Rules & Refund Policy, confirm player age eligibility, and confirm player data consent.'
+      );
+      return;
+    }
+    setError(null);
+
+    const saved = await registerOrResumeSquad();
+    if (!saved) return;
+
+    setStep(4);
+    haptic('success');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const handleUtrSubmitted = () => {
+    setUpiUnderReview(true);
+    setDraftRestored(false);
     try {
-      await navigator.clipboard.writeText(manualSquadCode);
-      setCopiedManualCode(true);
-      window.setTimeout(() => setCopiedManualCode(false), 2500);
+      window.sessionStorage.removeItem(DRAFT_KEY);
     } catch {
-      // Ignore clipboard failure
+      // Ignore storage failures.
     }
-  };
-
-  const shareText = confirmedSquad
-    ? `🔥 Squad "${confirmedSquad.squadName}" (${confirmedSquad.squadCode}) is officially locked in for ${EVENT_CONFIG.tournament.fullTitle} by ${EVENT_CONFIG.brand.presenter}! ₹8,000 Prize Pool 🏆 Verify here: ${window.location.origin}/status/${confirmedSquad.squadCode}`
-    : '';
-
-  const handleInstagramShare = async () => {
-    if (navigator.share) {
-      try {
-        await navigator.share({
-          title: EVENT_CONFIG.tournament.fullTitle,
-          text: shareText,
-          url: `${window.location.origin}/status/${confirmedSquad?.squadCode ?? ''}`,
-        });
-        return;
-      } catch {
-        // Fallback to clipboard copy
-      }
-    }
-    await navigator.clipboard.writeText(shareText);
-    setCopiedShare(true);
-    window.setTimeout(() => setCopiedShare(false), 3000);
   };
 
   const renderPlayerCard = (
@@ -1214,7 +933,7 @@ export function RegisterPage() {
     <PageTransition>
       <PageMeta
         title="Register Squad (₹149)"
-        description="Register your 4-player Free Fire Clash Squad roster and pay ₹149 via Razorpay before 18 December 2026, 23:59 IST."
+        description="Register your 4-player Free Fire Clash Squad roster and pay ₹149 via UPI QR to Velom Visuals before 18 December 2026, 23:59 IST."
         path="/register"
       />
       <div className="relative min-h-screen overflow-hidden pb-28 pt-[calc(var(--safe-top)+5.5rem)] sm:pt-28">
@@ -1226,7 +945,7 @@ export function RegisterPage() {
         />
 
         <div className="relative z-20 mx-auto max-w-3xl px-4 sm:px-6">
-          {availability.loading && !confirmedSquad ? (
+          {availability.loading ? (
             <Card className="p-6 sm:p-8" aria-busy="true" aria-live="polite">
               <span className="sr-only">Checking registration availability…</span>
               <div className="animate-pulse space-y-4">
@@ -1242,7 +961,7 @@ export function RegisterPage() {
                 </div>
               </div>
             </Card>
-          ) : !availability.isOpen && !confirmedSquad && !availability.verified ? (
+          ) : !availability.isOpen && !availability.verified ? (
             <Card className="p-7 text-center sm:p-10">
               <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-xl border border-red-500/25 bg-red-500/10 text-red-400">
                 <Lock className="h-6 w-6" />
@@ -1274,7 +993,7 @@ export function RegisterPage() {
                 </NeonButton>
               </div>
             </Card>
-          ) : !availability.isOpen && !confirmedSquad ? (
+          ) : !availability.isOpen ? (
             <Card className="p-7 text-center sm:p-10">
               <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-xl border border-red-500/25 bg-red-500/10 text-red-400">
                 <Lock className="h-6 w-6" />
@@ -1301,116 +1020,6 @@ export function RegisterPage() {
                 </NeonButton>
               </div>
             </Card>
-          ) : confirmedSquad ? (
-            <div className="space-y-6">
-              <Card glow="yellow" className="p-6 sm:p-8">
-                <div className="flex items-center gap-2.5 text-emerald-300">
-                  <CheckCircle2 className="h-5 w-5 shrink-0" />
-                  <span className="text-[11px] font-semibold tracking-[0.12em] uppercase">
-                    Payment verified · Squad confirmed
-                  </span>
-                </div>
-
-                <h1 className="font-heading mt-3 text-3xl font-semibold tracking-tight text-white sm:text-4xl">
-                  Your slot is locked in
-                </h1>
-                <p className="mt-2 text-sm leading-relaxed text-zinc-400">
-                  Save your Squad Code{' '}
-                  <strong className="text-[#FFE600]">{confirmedSquad.squadCode}</strong> and
-                  download your Digital Entry Pass below.
-                </p>
-
-                <div className="mt-5 grid gap-2.5 sm:grid-cols-2">
-                  {confirmedSquad.players.map((p, idx) => (
-                    <div
-                      key={`${p.name}-${idx}`}
-                      className="rounded-lg border border-white/[0.07] bg-white/[0.02] px-3.5 py-2.5"
-                    >
-                      <div className="flex items-center justify-between text-[10px] font-medium tracking-[0.1em] uppercase">
-                        <span className={p.role === 'substitute' ? 'text-[#FFE600]' : 'text-muted'}>
-                          {p.role === 'substitute' ? 'Substitute' : `Player ${idx + 1}`}
-                        </span>
-                        {p.mobile && (
-                          <span className="font-mono text-muted">{maskMobile(p.mobile)}</span>
-                        )}
-                      </div>
-                      <div className="mt-0.5 text-sm font-medium text-white">{p.name}</div>
-                    </div>
-                  ))}
-                </div>
-
-                <div className="mt-6 flex flex-col gap-3 sm:flex-row">
-                  <NeonButton
-                    href={EVENT_CONFIG.links.whatsappUrl}
-                    target="_blank"
-                    rel="noreferrer"
-                    variant="primary"
-                    size="md"
-                    className="w-full sm:w-auto"
-                  >
-                    <MessageCircle className="h-4 w-4" />
-                    Join WhatsApp group
-                  </NeonButton>
-
-                  <NeonButton
-                    href={`https://wa.me/?text=${encodeURIComponent(shareText)}`}
-                    target="_blank"
-                    rel="noreferrer"
-                    variant="secondary"
-                    size="md"
-                    className="w-full sm:w-auto"
-                  >
-                    <Share2 className="h-4 w-4" />
-                    Share on WhatsApp
-                  </NeonButton>
-
-                  <NeonButton
-                    onClick={handleInstagramShare}
-                    variant="secondary"
-                    size="md"
-                    className="w-full sm:w-auto"
-                  >
-                    {copiedShare ? (
-                      <>
-                        <Copy className="h-4 w-4" />
-                        Caption copied
-                      </>
-                    ) : (
-                      <>
-                        <Instagram className="h-4 w-4" />
-                        Share on Instagram
-                      </>
-                    )}
-                  </NeonButton>
-                </div>
-
-                <div className="mt-5 border-t border-white/[0.07] pt-4 text-xs text-muted">
-                  Need help?{' '}
-                  <a
-                    href={EVENT_CONFIG.contact.whatsappDirectUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="font-medium text-zinc-300 underline underline-offset-2 transition-colors hover:text-white"
-                  >
-                    Contact us on WhatsApp ({EVENT_CONFIG.contact.phoneDisplay})
-                  </a>{' '}
-                  or email{' '}
-                  <a
-                    href={EVENT_CONFIG.contact.primaryEmailHref}
-                    className="font-medium text-zinc-300 underline underline-offset-2 transition-colors hover:text-white"
-                  >
-                    {EVENT_CONFIG.contact.primaryEmail}
-                  </a>
-                  .
-                </div>
-              </Card>
-
-              <DigitalEntryPass
-                squadCode={confirmedSquad.squadCode}
-                squadName={confirmedSquad.squadName}
-                players={confirmedSquad.players}
-              />
-            </div>
           ) : (
             <>
               <div className="mb-6">
@@ -1924,13 +1533,23 @@ export function RegisterPage() {
                       Back
                     </NeonButton>
                     <NeonButton
-                      onClick={() => handleStepNext(4)}
+                      onClick={() => void handleStepNext(4)}
+                      disabled={processing}
                       variant="primary"
                       size="lg"
                       className="w-full flex-1"
                     >
-                      Proceed to payment
-                      <ArrowRight className="h-4 w-4" />
+                      {processing ? (
+                        <>
+                          <Loader2 className="h-4 w-4 animate-spin" />
+                          Saving squad &amp; generating QR…
+                        </>
+                      ) : (
+                        <>
+                          Proceed to Pay ₹149
+                          <ArrowRight className="h-4 w-4" />
+                        </>
+                      )}
                     </NeonButton>
                   </div>
                 </Card>
@@ -1941,12 +1560,12 @@ export function RegisterPage() {
                 <Card className="space-y-6">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <h2 className="font-heading text-lg font-semibold text-white">
-                      {manualUnderReview
+                      {upiUnderReview
                         ? 'Payment under review'
-                        : `Complete ${EVENT_CONFIG.tournament.entryFeeDisplay} entry payment`}
+                        : `Pay ${EVENT_CONFIG.tournament.entryFeeDisplay}`}
                     </h2>
-                    <Badge variant={manualUnderReview ? 'yellow' : 'neutral'}>
-                      {availability.useManualPayment ? 'Manual Payment' : 'Razorpay'}
+                    <Badge variant={upiUnderReview ? 'yellow' : 'neutral'}>
+                      {upiUnderReview ? 'Under review' : 'Pay by UPI to Velom Visuals'}
                     </Badge>
                   </div>
 
@@ -1971,212 +1590,97 @@ export function RegisterPage() {
                     </div>
                   </div>
 
-                  {availability.useManualPayment ? (
-                    manualUnderReview && manualSquadCode ? (
-                      <div className="space-y-5">
-                        <div className="rounded-xl border border-[#FFE600]/25 bg-[#FFE600]/[0.06] p-5">
-                          <div className="flex items-start gap-3">
-                            <Clock className="mt-0.5 h-5 w-5 shrink-0 text-[#FFE600]" />
-                            <div className="space-y-2">
-                              <div className="font-heading text-base font-semibold text-white">
-                                Payment under review
-                              </div>
-                              <p className="text-sm leading-relaxed text-zinc-300">
-                                Thanks! Your squad{' '}
-                                <span className="font-mono font-semibold text-[#FFE600]">
-                                  {manualSquadCode}
-                                </span>{' '}
-                                is saved and queued for manual verification. You do not need to pay
-                                again — check your status below once an organizer confirms your
-                                payment.
-                              </p>
+                  {upiUnderReview && createdSquadCode ? (
+                    <div className="space-y-5">
+                      <div className="rounded-xl border border-[#FFE600]/25 bg-[#FFE600]/[0.06] p-5">
+                        <div className="flex items-start gap-3">
+                          <Clock className="mt-0.5 h-5 w-5 shrink-0 text-[#FFE600]" />
+                          <div className="space-y-2">
+                            <div className="font-heading text-base font-semibold text-white">
+                              Payment under review
                             </div>
+                            <p className="text-sm leading-relaxed text-zinc-200">
+                              Squad Code:{' '}
+                              <span className="font-mono font-semibold text-[#FFE600]">
+                                {createdSquadCode}
+                              </span>
+                            </p>
+                            <p className="text-sm leading-relaxed text-zinc-300">
+                              Confirmation can take a few hours. You will see your entry pass on the
+                              status page once confirmed.
+                            </p>
                           </div>
-                        </div>
-
-                        <div className="flex flex-col gap-3 sm:flex-row">
-                          <NeonButton
-                            to={`/status/${manualSquadCode}`}
-                            variant="primary"
-                            size="lg"
-                            className="w-full flex-1"
-                          >
-                            Check squad status
-                            <ArrowRight className="h-4 w-4" />
-                          </NeonButton>
-                          <NeonButton
-                            href={EVENT_CONFIG.contact.whatsappDirectUrl}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            variant="secondary"
-                            size="lg"
-                            className="w-full sm:w-auto"
-                          >
-                            <MessageCircle className="h-4 w-4" />
-                            WhatsApp support
-                          </NeonButton>
                         </div>
                       </div>
-                    ) : manualSquadCode ? (
-                      <div className="space-y-5">
-                        <div className="rounded-xl border border-[#FF5A1F]/30 bg-[#FF5A1F]/[0.07] p-5">
-                          <div className="text-[11px] font-semibold tracking-[0.12em] text-zinc-400 uppercase">
-                            Your Squad Code
-                          </div>
-                          <div className="mt-2 flex flex-wrap items-center justify-between gap-3">
-                            <span className="font-mono text-2xl font-bold tracking-wider text-[#FFE600]">
-                              {manualSquadCode}
-                            </span>
-                            <button
-                              type="button"
-                              onClick={() => void handleCopyManualCode()}
-                              className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-white/10 bg-white/[0.04] px-3 text-xs font-medium text-zinc-200 transition-colors hover:border-white/20 hover:bg-white/[0.08]"
-                            >
-                              <Copy className="h-3.5 w-3.5" />
-                              {copiedManualCode ? 'Copied!' : 'Copy code'}
-                            </button>
-                          </div>
-                          <p className="mt-3 text-sm leading-relaxed text-zinc-200">
-                            Enter this Squad Code on the payment page:{' '}
-                            <strong className="font-mono text-[#FFE600]">
-                              {manualSquadCode}
-                            </strong>
-                            , then come back and click <strong>I&apos;ve paid</strong>.
-                          </p>
-                        </div>
 
-                        <div className="flex flex-col gap-3 sm:flex-row">
-                          <NeonButton
-                            href={PAYMENT_PAGE_URL}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            variant="primary"
-                            size="lg"
-                            className="w-full flex-1"
-                          >
-                            PAY ₹149
-                            <ExternalLink className="h-4 w-4" />
-                          </NeonButton>
-
-                          <NeonButton
-                            onClick={handleManualClaim}
-                            disabled={manualClaiming}
-                            variant="secondary"
-                            size="lg"
-                            className="w-full flex-1"
-                          >
-                            {manualClaiming ? (
-                              <>
-                                <Loader2 className="h-4 w-4 animate-spin" />
-                                Submitting…
-                              </>
-                            ) : (
-                              <>
-                                <CheckCircle2 className="h-4 w-4" />
-                                I&apos;ve paid
-                              </>
-                            )}
-                          </NeonButton>
-                        </div>
-
-                        <div className="flex items-start gap-2 text-xs text-zinc-400">
-                          <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-[#FF5A1F]" />
-                          <span>
-                            Squad registrations without a payment claim expire after 48 hours. Need
-                            help?{' '}
-                            <a
-                              href={EVENT_CONFIG.contact.whatsappDirectUrl}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              className="font-medium text-zinc-300 underline underline-offset-2 transition-colors hover:text-white"
-                            >
-                              WhatsApp support ({EVENT_CONFIG.contact.phoneDisplay})
-                            </a>
-                          </span>
-                        </div>
-                      </div>
-                    ) : (
-                      <>
-                        <div className="flex flex-col-reverse gap-3 sm:flex-row">
-                          {!createdSquadId && (
-                            <NeonButton
-                              onClick={() => setStep(3)}
-                              variant="secondary"
-                              size="lg"
-                              disabled={processing}
-                              className="w-full sm:w-auto"
-                            >
-                              <ArrowLeft className="h-4 w-4" />
-                              Back
-                            </NeonButton>
-                          )}
-
-                          <NeonButton
-                            onClick={handleManualPrepare}
-                            disabled={processing}
-                            variant="primary"
-                            size="lg"
-                            className="w-full flex-1"
-                          >
-                            {processing ? (
-                              <>
-                                <Loader2 className="h-4 w-4 animate-spin" />
-                                Saving squad &amp; generating code…
-                              </>
-                            ) : (
-                              <>
-                                <CreditCard className="h-4 w-4" />
-                                Get Squad Code &amp; PAY ₹149
-                                <Zap className="h-4 w-4 fill-black" />
-                              </>
-                            )}
-                          </NeonButton>
-                        </div>
-
-                        <div className="flex items-start gap-2 text-xs text-zinc-400">
-                          <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-[#FF5A1F]" />
-                          <span>
-                            We will save your squad and give you a Squad Code to enter on the
-                            official Razorpay payment page. Support:{' '}
-                            <a
-                              href={EVENT_CONFIG.contact.primaryEmailHref}
-                              className="font-medium text-zinc-300 underline underline-offset-2 transition-colors hover:text-white"
-                            >
-                              {EVENT_CONFIG.contact.primaryEmail}
-                            </a>
-                          </span>
-                        </div>
-                      </>
-                    )
-                  ) : (
-                    <>
-                      {verifying && (
-                        <div className="flex items-center gap-3 rounded-xl border border-[#FFE600]/25 bg-[#FFE600]/[0.06] p-4 text-sm font-medium text-[#FFE600]">
-                          <Loader2 className="h-4 w-4 shrink-0 animate-spin" />
-                          <span>
-                            Verifying HMAC-SHA256 payment signature on server and issuing Squad
-                            Code…
-                          </span>
-                        </div>
-                      )}
-
-                      <div className="flex flex-col-reverse gap-3 sm:flex-row">
-                        {!createdSquadId && (
-                          <NeonButton
-                            onClick={() => setStep(3)}
-                            variant="secondary"
-                            size="lg"
-                            disabled={processing || verifying}
-                            className="w-full sm:w-auto"
-                          >
-                            <ArrowLeft className="h-4 w-4" />
-                            Back
-                          </NeonButton>
-                        )}
-
+                      <div className="flex flex-col gap-3 sm:flex-row">
                         <NeonButton
-                          onClick={handlePayNow}
-                          disabled={processing || verifying || checkoutOpen}
+                          to={`/status/${createdSquadCode}`}
+                          variant="primary"
+                          size="lg"
+                          className="w-full flex-1"
+                        >
+                          Check squad status
+                          <ArrowRight className="h-4 w-4" />
+                        </NeonButton>
+                        <NeonButton
+                          href={EVENT_CONFIG.contact.whatsappDirectUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          variant="secondary"
+                          size="lg"
+                          className="w-full sm:w-auto"
+                        >
+                          <MessageCircle className="h-4 w-4" />
+                          WhatsApp support
+                        </NeonButton>
+                      </div>
+                    </div>
+                  ) : createdSquadId && createdSquadCode && registrationToken ? (
+                    <div className="space-y-4">
+                      <UpiPaymentBox
+                        squadId={createdSquadId}
+                        squadCode={createdSquadCode}
+                        registrationToken={registrationToken}
+                        onSubmitted={handleUtrSubmitted}
+                        onTokenInvalid={() => {
+                          setRegistrationToken(null);
+                          void registerOrResumeSquad();
+                        }}
+                      />
+
+                      <div className="pt-1">
+                        <NeonButton
+                          onClick={() => setStep(3)}
+                          variant="secondary"
+                          size="md"
+                          disabled={processing}
+                        >
+                          <ArrowLeft className="h-4 w-4" />
+                          Back to review
+                        </NeonButton>
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="space-y-4">
+                      <p className="text-sm text-zinc-300">
+                        Your payment session expired or could not be initialized. Click below to
+                        refresh your squad hold and load the UPI QR.
+                      </p>
+                      <div className="flex flex-col-reverse gap-3 sm:flex-row">
+                        <NeonButton
+                          onClick={() => setStep(3)}
+                          variant="secondary"
+                          size="lg"
+                          disabled={processing}
+                          className="w-full sm:w-auto"
+                        >
+                          <ArrowLeft className="h-4 w-4" />
+                          Back
+                        </NeonButton>
+                        <NeonButton
+                          onClick={() => void registerOrResumeSquad()}
+                          disabled={processing}
                           variant="primary"
                           size="lg"
                           className="w-full flex-1"
@@ -2184,32 +1688,17 @@ export function RegisterPage() {
                           {processing ? (
                             <>
                               <Loader2 className="h-4 w-4 animate-spin" />
-                              Preparing Razorpay checkout…
+                              Loading UPI QR…
                             </>
                           ) : (
                             <>
-                              <CreditCard className="h-4 w-4" />
-                              {createdSquadId ? 'Retry ₹149 payment' : 'Pay ₹149 via Razorpay'}
-                              <Zap className="h-4 w-4 fill-black" />
+                              <RefreshCw className="h-4 w-4" />
+                              Reload UPI QR
                             </>
                           )}
                         </NeonButton>
                       </div>
-
-                      <div className="flex items-start gap-2 text-xs text-zinc-400">
-                        <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-[#FF5A1F]" />
-                        <span>
-                          Your squad slot is confirmed only after server-side Razorpay signature
-                          verification succeeds. Support:{' '}
-                          <a
-                            href={EVENT_CONFIG.contact.primaryEmailHref}
-                            className="font-medium text-zinc-300 underline underline-offset-2 transition-colors hover:text-white"
-                          >
-                            {EVENT_CONFIG.contact.primaryEmail}
-                          </a>
-                        </span>
-                      </div>
-                    </>
+                    </div>
                   )}
                 </Card>
               )}

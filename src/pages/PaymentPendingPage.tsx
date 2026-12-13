@@ -36,8 +36,9 @@ export function PaymentPendingPage() {
           </h1>
 
           <p className="mt-3 text-sm leading-relaxed text-zinc-300">
-            Don&apos;t pay again — if your UPI or bank payment succeeded, our server is waiting on
-            final Razorpay confirmation. Check your squad status in a minute.
+            Don&apos;t pay again — if your UPI payment succeeded and you submitted your 12-digit
+            UTR, confirmation can take a few hours. Check your squad status below to view your entry
+            pass once confirmed.
           </p>
 
           <div className="mt-7 flex flex-col gap-3 sm:flex-row sm:justify-center">

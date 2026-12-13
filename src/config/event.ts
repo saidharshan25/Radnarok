@@ -4,7 +4,20 @@
  */
 
 export const REGISTRATION_DEADLINE = '2026-12-18T23:59:00+05:30';
-export const PAYMENT_PAGE_URL = 'https://rzp.io/rzp/DhVloQn3';
+export const UPI_ID = 'YOUR-UPI-ID@bank';
+export const UPI_PAYEE_NAME = 'Velom Visuals';
+export const ENTRY_FEE = 149;
+
+export function buildUpiLink(squadCode: string): string {
+  const params = new URLSearchParams({
+    pa: UPI_ID,
+    pn: UPI_PAYEE_NAME,
+    am: `${ENTRY_FEE}.00`,
+    cu: 'INR',
+    tn: squadCode,
+  });
+  return `upi://pay?${params.toString().replace(/\+/g, '%20')}`;
+}
 
 export interface PrizeTier {
   rank: string;
@@ -57,9 +70,10 @@ export const EVENT_CONFIG = {
     // Confirmed facts
     registrationDeadline: REGISTRATION_DEADLINE,
     registrationCloseDisplay: '18 December 2026, 23:59 IST',
-    entryFeeInr: 149,
-    entryFeeDisplay: '₹149',
-    paymentPageUrl: PAYMENT_PAGE_URL,
+    entryFeeInr: ENTRY_FEE,
+    entryFeeDisplay: `₹${ENTRY_FEE}`,
+    upiId: UPI_ID,
+    upiPayeeName: UPI_PAYEE_NAME,
     prizePoolInr: 8000,
     prizePoolDisplay: '₹8,000',
 
