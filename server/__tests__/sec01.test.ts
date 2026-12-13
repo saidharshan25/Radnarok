@@ -10,7 +10,7 @@ import { buildUpiLink, isValidUpiId, sanitizeUpiRemark } from '../../src/lib/upi
 
 const execFileAsync = promisify(execFile);
 
-test('SEC-01 & SEC-09: firebase.json configures security headers, CSP, RENDER_URL placeholder, noindex rules, and SPA rewrite without /api proxy', () => {
+test('SEC-01 & SEC-09: firebase.json configures security headers, CSP, concrete Render origin, noindex rules, and SPA rewrite without /api proxy', () => {
   const firebaseRaw = fs.readFileSync(path.resolve(process.cwd(), 'firebase.json'), 'utf8');
   assert.equal(firebaseRaw.includes('/api/'), false, 'firebase.json must not contain an /api rewrite');
 
@@ -49,7 +49,8 @@ test('SEC-01 & SEC-09: firebase.json configures security headers, CSP, RENDER_UR
   assert.ok(csp.includes('https://fonts.gstatic.com'));
   assert.ok(csp.includes('https://www.youtube.com'));
   assert.ok(csp.includes('https://www.youtube-nocookie.com'));
-  assert.ok(csp.includes('https://RENDER_URL'));
+  assert.ok(csp.includes('https://ragnarok-api.onrender.com'));
+  assert.equal(csp.includes('RENDER_URL'), false, 'CSP must not keep the RENDER_URL placeholder');
 
   for (const privRoute of [
     '/admin',
@@ -72,10 +73,9 @@ test('SEC-01 & SEC-09: firebase.json configures security headers, CSP, RENDER_UR
   assert.deepEqual(firebase.hosting?.rewrites, [{ source: '**', destination: '/index.html' }]);
 });
 
-test('SEC-09: checkFirebasePlaceholder flags RENDER_URL on repo firebase.json and passes once replaced', () => {
+test('SEC-09: checkFirebasePlaceholder passes on the repo firebase.json and flags RENDER_URL placeholders', () => {
   const realCheck = checkFirebasePlaceholder(process.cwd());
-  assert.equal(realCheck.ok, false);
-  assert.ok(realCheck.message?.includes('RENDER_URL'));
+  assert.equal(realCheck.ok, true, realCheck.message);
 
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ragnarok-firebase-'));
   try {
@@ -187,18 +187,23 @@ test('SEC-09: buildUpiLink outputs minimal pa/pn/am/cu/tn UPI URI matching UPI_P
   assert.equal(tnValue, 'squad-01-test');
 });
 
-test('SEC-09: vite build fails loudly on STRICT_DEPLOY_CHECK=1 UPI_ID=YOUR-UPI-ID@bank and VERCEL=1', async () => {
+test('SEC-09: vite build fails loudly on invalid UPI_ID and a CSP that omits the VITE_API_URL origin', async () => {
   await assert.rejects(
     async () => {
       await execFileAsync(process.execPath, ['node_modules/vite/bin/vite.js', 'build'], {
         cwd: process.cwd(),
-        env: { ...process.env, STRICT_DEPLOY_CHECK: '1', UPI_ID: 'YOUR-UPI-ID@bank' },
+        env: {
+          ...process.env,
+          STRICT_DEPLOY_CHECK: '1',
+          UPI_ID: 'YOUR-UPI-ID@bank',
+          VITE_API_URL: 'https://not-in-csp.example.com',
+        },
       });
     },
     (err: { stderr?: string; message?: string }) => {
       const output = `${err.stderr ?? ''}\n${err.message ?? ''}`;
       return (
-        output.includes('RENDER_URL') &&
+        output.includes('VITE_API_URL') &&
         output.includes('UPI_ID') &&
         output.includes('DEPLOY CONFIG ERROR')
       );

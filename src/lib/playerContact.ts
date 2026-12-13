@@ -11,6 +11,8 @@ export function normalizeIndianMobile(raw: string): string | null {
     digits = digits.slice(3);
   } else if (/^91[6-9]\d{9}$/.test(digits)) {
     digits = digits.slice(2);
+  } else if (/^0[6-9]\d{9}$/.test(digits)) {
+    digits = digits.slice(1);
   }
   return /^[6-9]\d{9}$/.test(digits) ? digits : null;
 }

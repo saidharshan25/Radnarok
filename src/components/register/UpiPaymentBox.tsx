@@ -21,6 +21,10 @@ import { buildUpiLink, isValidUpiId } from '../../lib/upi';
 import { API_ERROR_MESSAGES, ApiError, apiFetch } from '../../lib/api';
 import { haptic } from '../../lib/haptics';
 
+// Respect Vite's configured base so the fallback QR also works when the app is
+// hosted under a sub-path (it resolves to `/images/...` at the domain root).
+const STATIC_QR_URL = `${import.meta.env.BASE_URL}images/upi-qr.png`;
+
 interface UpiPaymentBoxProps {
   squadId: string;
   squadCode: string;
@@ -78,7 +82,7 @@ export function UpiPaymentBox({
   useEffect(() => {
     if (!upiConfigured) return;
     let active = true;
-    fetch('/images/upi-qr.png', { method: 'HEAD' })
+    fetch(STATIC_QR_URL, { method: 'HEAD' })
       .then((res) => {
         if (!active) return;
         const ct = (res.headers.get('content-type') ?? '').toLowerCase();
@@ -329,7 +333,7 @@ export function UpiPaymentBox({
             {staticQrAvailable && (
               <div className="mt-4 flex items-center gap-4 rounded-xl border border-white/[0.07] bg-white/[0.02] p-3.5">
                 <img
-                  src="/images/upi-qr.png"
+                  src={STATIC_QR_URL}
                   alt="Velom Visuals fallback UPI QR code"
                   onError={() => setStaticQrAvailable(false)}
                   className="h-20 w-20 rounded-lg border border-white/10 bg-white p-1"

@@ -9,3 +9,4 @@ server/.env.local
 .vercel
 .firebase
 *.log
+*.tsbuildinfo

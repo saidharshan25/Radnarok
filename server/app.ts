@@ -1903,6 +1903,13 @@ export function createApp(deps?: CreateAppDeps) {
 
       if (updErr) {
         logSupabaseError('submit-utr update squad', updErr);
+        // Roll back the just-inserted payment so the squad is not left with a
+        // stranded "submitted" payment that blocks a clean retry.
+        const { error: rollbackErr } = await supabase
+          .from('payments')
+          .delete()
+          .eq('id', insertedPayment.id);
+        if (rollbackErr) logSupabaseError('submit-utr rollback payment', rollbackErr);
         res.status(500).json({ error: 'Unable to update squad review status.' });
         return;
       }

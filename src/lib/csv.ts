@@ -13,6 +13,10 @@ export function downloadCsv(
   const a = document.createElement('a');
   a.href = url;
   a.download = filename;
+  // Firefox only fires the download when the anchor is attached to the DOM.
+  document.body.appendChild(a);
   a.click();
-  URL.revokeObjectURL(url);
+  a.remove();
+  // Revoking synchronously can cancel the download before the browser reads it.
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
 }

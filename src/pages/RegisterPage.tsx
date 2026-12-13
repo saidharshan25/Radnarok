@@ -98,10 +98,49 @@ interface RegistrationDraft {
   confirmPlayerConsent: boolean;
 }
 
+function draftString(value: unknown): string {
+  return typeof value === 'string' ? value : '';
+}
+
+function draftRecord(value: unknown): Record<string, unknown> {
+  return value !== null && typeof value === 'object'
+    ? (value as Record<string, unknown>)
+    : {};
+}
+
+function draftPlayer(value: unknown): { name: string; mobile: string; email: string } {
+  const record = draftRecord(value);
+  return {
+    name: draftString(record.name),
+    mobile: draftString(record.mobile),
+    email: draftString(record.email),
+  };
+}
+
 function readInitialDraft(): RegistrationDraft | null {
   try {
     const raw = window.sessionStorage.getItem(DRAFT_KEY);
-    return raw ? (JSON.parse(raw) as RegistrationDraft) : null;
+    if (!raw) return null;
+
+    const parsed = JSON.parse(raw) as unknown;
+    if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) return null;
+    const draft = parsed as Record<string, unknown>;
+    const starters = Array.isArray(draft.starters) ? draft.starters.slice(0, 4) : [];
+
+    return {
+      squadName: draftString(draft.squadName),
+      captainName: draftString(draft.captainName),
+      captainPhone: draftString(draft.captainPhone),
+      sameAsPhone: draft.sameAsPhone === undefined ? true : Boolean(draft.sameAsPhone),
+      captainWhatsapp: draftString(draft.captainWhatsapp),
+      captainEmail: draftString(draft.captainEmail),
+      hasSubstitute: Boolean(draft.hasSubstitute),
+      starters: starters.map(draftPlayer),
+      substitute: draftPlayer(draft.substitute),
+      agreeRules: Boolean(draft.agreeRules),
+      confirmAge: Boolean(draft.confirmAge),
+      confirmPlayerConsent: Boolean(draft.confirmPlayerConsent),
+    };
   } catch {
     return null;
   }
