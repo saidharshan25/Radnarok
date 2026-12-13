@@ -22,8 +22,8 @@ import { createClient } from '@supabase/supabase-js';
  * script refuses to run against production even if credentials are loaded.
  */
 const PRODUCTION_HOSTS = [
-  'ragnarok.velomvisuals.com',
-  'www.ragnarok.velomvisuals.com',
+  'tournament.velomvisuals.com',
+  'www.tournament.velomvisuals.com',
   'ragnarok-api.onrender.com',
   'cxtveavneuoylmvyqtpw.supabase.co',
 ];

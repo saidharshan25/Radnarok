@@ -8,4 +8,4 @@ Disallow: /maintenance
 Disallow: /403
 Disallow: /unauthorized
 
-Sitemap: https://ragnarok.velomvisuals.com/sitemap.xml
+Sitemap: https://tournament.velomvisuals.com/sitemap.xml

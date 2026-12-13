@@ -6,7 +6,7 @@
 import { isValidUpiId } from '../lib/upi';
 
 export const REGISTRATION_DEADLINE = '2026-12-18T23:59:00+05:30';
-export const UPI_ID = 'YOUR-UPI-ID@bank';
+export const UPI_ID = 'saidharshan0800@okaxis';
 export const UPI_PAYEE_NAME = 'Velom Visuals';
 export const ENTRY_FEE = 149;
 
@@ -59,7 +59,7 @@ export const EVENT_CONFIG = {
   brand: {
     presenter: 'Velom Visuals',
     presenterShort: 'VELOM VISUALS',
-    domain: 'ragnarok.velomvisuals.com',
+    domain: 'tournament.velomvisuals.com',
   },
 
   tournament: {

@@ -6,7 +6,7 @@
 
 ```mermaid
 flowchart LR
-  User["Visitor / Captain / Admin Browser"] -->|"Static SPA + client QR gen (React 19 + Vite)"| Vercel["Vercel Frontend (ragnarok.velomvisuals.com)"]
+  User["Visitor / Captain / Admin Browser"] -->|"Static SPA + client QR gen (React 19 + Vite)"| Vercel["Vercel Frontend (tournament.velomvisuals.com)"]
   User -->|"HTTPS API calls via VITE_API_URL (JSON)"| Render["Render Express Server (server/index.ts -> server/app.ts)"]
   User -->|"Auth (signInWithPassword / signInWithOtp) & Read Views / Realtime"| SupaAuth["Supabase Project (Auth, PostgREST, Realtime)"]
   User -.->|"Direct UPI App Transfer (upi://pay)"| UpiApp["User's UPI App -> Velom Visuals UPI ID"]

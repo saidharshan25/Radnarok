@@ -11,10 +11,11 @@
    *(Replace `YOUR_ADMIN_EMAIL` with your organizer admin email before running.)*
 3. Under **Authentication → Sign In / Providers** (or **Authentication → Providers → Email**), disable **"Allow new users to sign up"** so strangers cannot create auth accounts, while keeping **Email** enabled for admin password login and captain Magic Links on `/live`. Your existing admin account still logs in normally with public signups disabled.
 4. **Supabase URL Configuration**: Go to **Authentication → URL Configuration** and set:
-   - **Site URL**: `https://ragnarok.velomvisuals.com`
+   - **Site URL**: `https://tournament.velomvisuals.com`
    - **Redirect URLs**:
-     - `https://ragnarok.velomvisuals.com/live`
+     - `https://tournament.velomvisuals.com/live`
      - `http://localhost:5173/live`
+   *(Keep **Site URL** and redirect URLs aligned with `VITE_SITE_URL` and `ALLOWED_ORIGINS` = `https://tournament.velomvisuals.com`.)*
 
 ## 1B. Custom SMTP (Brevo / Resend) & Magic Link Email Template
 > Supabase's built-in mailer is strictly rate-limited (few emails/hour) and cannot deliver tournament Magic Links to live squads. Always connect custom SMTP before opening `/live`.
@@ -94,14 +95,14 @@
 | `VITE_SUPABASE_URL` | `https://<project-ref>.supabase.co` | Public |
 | `VITE_SUPABASE_PUBLISHABLE_KEY` | `<your-supabase-publishable-key>` | Public |
 | `VITE_API_URL` | `https://ragnarok-api.onrender.com` (points directly to Render; leave empty only if using Vercel `/api`) | Public |
-| `VITE_SITE_URL` | `https://ragnarok.velomvisuals.com` | Public |
+| `VITE_SITE_URL` | `https://tournament.velomvisuals.com` | Public |
 
 ### Backend (Render Web Service — Recommended, or Vercel Serverless `/api/*`)
 | Variable | Value | Secret? |
 |---|---|---|
 | `NODE_ENV` | `production` | Config |
 | `PORT` | `3001` (Render sets automatically) | Config |
-| `ALLOWED_ORIGINS` | `https://ragnarok.velomvisuals.com` | Config |
+| `ALLOWED_ORIGINS` | `https://tournament.velomvisuals.com` | Config |
 | `SUPABASE_URL` | `https://<project-ref>.supabase.co` | Config |
 | `SUPABASE_SERVICE_ROLE_KEY` | `<service-role-key>` | **SECRET** |
 | `REGISTRATION_TOKEN_SECRET` | `<optional-random-hmac-secret>` (falls back to `SUPABASE_SERVICE_ROLE_KEY` if omitted) | **SECRET** |
@@ -121,7 +122,7 @@ You can create the Render backend directly from the repo using [`render.yaml`](.
    - **Build Command**: `npm install` (`tsx` is in `dependencies`, so `NODE_ENV=production` installs still include it).
    - **Start Command**: `npx tsx server/index.ts`
    - **Prevent Render Sleep (Cold Starts)**: Use Render's paid **Starter** instance during the live registration window, **OR** on the Free tier set up a free uptime monitor (e.g. UptimeRobot) pinging `https://<your-render-service>.onrender.com/api/health` every **5 minutes** (`/api/health` runs only a lightweight primary-key ping and is excluded from all rate limits).
-   - Add the Backend environment variables (`NODE_ENV=production`, `ALLOWED_ORIGINS=https://ragnarok.velomvisuals.com`, `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `SUPPORT_EMAIL=hello@velomvisuals.com`, optional `REGISTRATION_TOKEN_SECRET`, and optional `UPI_ID`).
+   - Add the Backend environment variables (`NODE_ENV=production`, `ALLOWED_ORIGINS=https://tournament.velomvisuals.com`, `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `SUPPORT_EMAIL=hello@velomvisuals.com`, optional `REGISTRATION_TOKEN_SECRET`, and optional `UPI_ID`).
 2. Deploy Frontend on Vercel:
    - Import the repo (`Framework Preset: Vite`, `Build Command: npm run build`, `Output Directory: dist`).
    - **Replace `RENDER_URL` in [`vercel.json`](./vercel.json)** (both in the `/api/(.*)` rewrite destination AND in the `Content-Security-Policy` `connect-src` header) with your exact Render hostname (for example `ragnarok-api.onrender.com`). Vercel builds (`VERCEL=1`) and builds with `VITE_API_URL` set will **fail loudly** if `RENDER_URL` has not been replaced.
@@ -141,12 +142,12 @@ If you only need a temporary preview without Render:
 
 ---
 
-## 4. Subdomain DNS Setup (`ragnarok.velomvisuals.com`)
-1. In Vercel → **Project Settings → Domains**, add `ragnarok.velomvisuals.com`.
+## 4. Subdomain DNS Setup (`tournament.velomvisuals.com`)
+1. In Vercel → **Project Settings → Domains**, add `tournament.velomvisuals.com`.
 2. In your DNS provider for `velomvisuals.com` (Cloudflare / Namecheap / GoDaddy):
    - Add a `CNAME` record:
      - **Type**: `CNAME`
-     - **Name / Host**: `ragnarok`
+     - **Name / Host**: `tournament`
      - **Target / Value**: `cname.vercel-dns.com`
      - **Proxy status** (if Cloudflare): DNS Only (grey cloud) during SSL provisioning, or Full (strict) once issued.
 3. Wait for Vercel to issue the SSL certificate (usually 1–5 minutes).
@@ -173,7 +174,7 @@ If you only need a temporary preview without Render:
    node scripts/convert-to-webp.mjs
    ```
 3. Set `useWebp: true` in `src/config/event.ts` and redeploy.
-4. Poster QR PNG is ready at `public/ragnarok-register-qr.png` (links to `https://ragnarok.velomvisuals.com/register`).
+4. Poster QR PNG is ready at `public/ragnarok-register-qr.png` (links to `https://tournament.velomvisuals.com/register`).
 
 ---
 
@@ -184,7 +185,7 @@ If you only need a temporary preview without Render:
 - [ ] **Deadline & capacity lock**: Temporarily set `settings.registration_open = false` (or `max_squads = 1` with 1 confirmed squad) and verify `/register` immediately shows **"Registrations Closed"**. Restore values afterward.
 - [ ] **Captain Room Vault (`/live`)**: Create a fixture in `/admin` with a Room ID/Password for two confirmed squads; sign in on `/live` as one of those captains (Magic Link) and verify ONLY their match credentials appear; confirm an unauthenticated `curl` to `public_match_schedule` never includes `room_id` or `room_password`.
 - [ ] **Admin flow (`/admin`)**: Test non-admin redirect to `/`, login as admin, view overview chart, filter/search squads, update status & notes, export Squads & Players CSV, publish/edit an announcement, and enter a match winner to confirm `/leaderboard` updates live.
-- [ ] **Mobile & Lighthouse**: Open `https://ragnarok.velomvisuals.com` on a real phone (via Instagram/WhatsApp link preview test too) and run Chrome Lighthouse Mobile (target 90+ Performance, Accessibility, Best Practices, SEO).
+- [ ] **Mobile & Lighthouse**: Open `https://tournament.velomvisuals.com` on a real phone (via Instagram/WhatsApp link preview test too) and run Chrome Lighthouse Mobile (target 90+ Performance, Accessibility, Best Practices, SEO).
 
 ### Optional Real-Supabase Staging E2E Script (`scripts/e2e-real.mjs`)
 - **Purpose**: End-to-end smoke check (`register` -> `submit-utr` -> duplicate `409` UTR -> admin confirm -> admin reject + UTR resubmission) against a real **staging / non-production** Supabase project using a **TEST admin account**. Never run automatically by CI or build scripts.
@@ -204,4 +205,4 @@ $env:E2E_ADMIN_PASSWORD="<test-admin-password>"
 node scripts/e2e-real.mjs
 ```
 
-- **Never run `scripts/e2e-real.mjs` against production (`ragnarok.velomvisuals.com` or your live event database).**
+- **Never run `scripts/e2e-real.mjs` against production (`tournament.velomvisuals.com` or your live event database).**

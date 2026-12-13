@@ -79,8 +79,7 @@ test('SEC-09: isValidUpiId & checkUpiPlaceholder reject placeholder/missing/malf
   assert.equal(isValidUpiId('9952995466@ybl'), true);
 
   const realUpiCheck = checkUpiPlaceholder(process.cwd());
-  assert.equal(realUpiCheck.ok, false);
-  assert.ok(realUpiCheck.message?.includes('UPI_ID'));
+  assert.equal(realUpiCheck.ok, true, realUpiCheck.message);
   assert.equal(checkUpiPlaceholder(process.cwd(), 'YOUR-UPI-ID@bank').ok, false);
   assert.equal(checkUpiPlaceholder(process.cwd(), 'velomvisuals@okaxis').ok, true);
 
