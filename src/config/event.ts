@@ -3,7 +3,7 @@
  * Central Event Configuration (single place to edit all facts & placeholders).
  */
 
-import { isValidUpiId } from '../lib/upi';
+import { buildUpiLink as buildMinimalUpiLink, isValidUpiId } from '../lib/upi';
 
 export const REGISTRATION_DEADLINE = '2026-12-18T23:59:00+05:30';
 export const UPI_ID = 'saidharshan0800@okaxis';
@@ -13,14 +13,11 @@ export const ENTRY_FEE = 149;
 export { isValidUpiId };
 
 export function buildUpiLink(squadCode: string): string {
-  const params = new URLSearchParams({
+  return buildMinimalUpiLink(squadCode, {
     pa: UPI_ID,
     pn: UPI_PAYEE_NAME,
-    am: `${ENTRY_FEE}.00`,
-    cu: 'INR',
-    tn: squadCode,
+    am: ENTRY_FEE,
   });
-  return `upi://pay?${params.toString().replace(/\+/g, '%20')}`;
 }
 
 export interface PrizeTier {

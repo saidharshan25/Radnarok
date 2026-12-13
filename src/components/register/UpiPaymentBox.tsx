@@ -16,9 +16,8 @@ import {
   EVENT_CONFIG,
   UPI_ID,
   UPI_PAYEE_NAME,
-  buildUpiLink,
-  isValidUpiId,
 } from '../../config/event';
+import { buildUpiLink, isValidUpiId } from '../../lib/upi';
 import { API_ERROR_MESSAGES, ApiError, apiFetch } from '../../lib/api';
 import { haptic } from '../../lib/haptics';
 
@@ -40,7 +39,9 @@ export function UpiPaymentBox({
   onTokenInvalid,
 }: UpiPaymentBoxProps) {
   const upiConfigured = isValidUpiId(UPI_ID);
-  const upiLink = upiConfigured ? buildUpiLink(squadCode) : '';
+  const upiLink = upiConfigured
+    ? buildUpiLink(squadCode, { pa: UPI_ID, pn: UPI_PAYEE_NAME, am: ENTRY_FEE })
+    : '';
 
   const [qrDataUrl, setQrDataUrl] = useState<string | null>(null);
   const [staticQrAvailable, setStaticQrAvailable] = useState(false);

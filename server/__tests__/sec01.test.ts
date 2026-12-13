@@ -6,7 +6,7 @@ import path from 'node:path';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { checkUpiPlaceholder, checkVercelPlaceholder } from '../app.js';
-import { isValidUpiId } from '../../src/lib/upi.js';
+import { buildUpiLink, isValidUpiId, sanitizeUpiRemark } from '../../src/lib/upi.js';
 
 const execFileAsync = promisify(execFile);
 
@@ -91,6 +91,8 @@ test('SEC-09: isValidUpiId & checkUpiPlaceholder reject placeholder/missing/malf
   assert.equal(checkUpiPlaceholder(process.cwd(), 'YOUR-UPI-ID@bank').ok, false);
   assert.equal(checkUpiPlaceholder(process.cwd(), 'velomvisuals@okaxis').ok, true);
 
+  const prevEnvUpi = process.env.UPI_ID;
+  delete process.env.UPI_ID;
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ragnarok-upi-'));
   try {
     fs.mkdirSync(path.join(tmpDir, 'src', 'config'), { recursive: true });
@@ -106,8 +108,49 @@ test('SEC-09: isValidUpiId & checkUpiPlaceholder reject placeholder/missing/malf
     );
     assert.equal(checkUpiPlaceholder(tmpDir, undefined).ok, false);
   } finally {
+    if (prevEnvUpi !== undefined) {
+      process.env.UPI_ID = prevEnvUpi;
+    } else {
+      delete process.env.UPI_ID;
+    }
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
+});
+
+test('SEC-09: buildUpiLink outputs minimal pa/pn/am/cu/tn UPI URI matching UPI_PAYEE_NAME without extra params', () => {
+  const eventSource = fs.readFileSync(path.resolve(process.cwd(), 'src', 'config', 'event.ts'), 'utf8');
+  assert.match(eventSource, /export\s+const\s+UPI_PAYEE_NAME\s*=\s*'Sai Dharshan';/);
+
+  const sampleLink = buildUpiLink('RGN-4K9M2', {
+    pa: 'saidharshan0800@okaxis',
+    pn: 'Sai Dharshan',
+    am: 149,
+  });
+
+  assert.equal(
+    sampleLink,
+    'upi://pay?pa=saidharshan0800@okaxis&pn=Sai%20Dharshan&am=149.00&cu=INR&tn=RGN-4K9M2'
+  );
+
+  const query = sampleLink.slice('upi://pay?'.length);
+  const keys = query.split('&').map((part) => part.split('=')[0]);
+  assert.deepEqual(keys, ['pa', 'pn', 'am', 'cu', 'tn']);
+  for (const forbidden of ['tr', 'mc', 'url', 'mode']) {
+    assert.equal(keys.includes(forbidden), false);
+  }
+
+  assert.equal(sanitizeUpiRemark(' RGN_4K*9M2! '), 'RGN-4K-9M2');
+  assert.equal(sanitizeUpiRemark('!!!'), 'RAGNAROK');
+  assert.ok(sanitizeUpiRemark('A'.repeat(60)).length <= 32);
+
+  const sanitizedLink = buildUpiLink(' squad #01 / test! ', {
+    pa: 'saidharshan0800@okaxis',
+    pn: 'Sai Dharshan',
+    am: 149,
+  });
+  const tnValue = sanitizedLink.split('tn=')[1];
+  assert.match(tnValue, /^[A-Za-z0-9-]+$/);
+  assert.equal(tnValue, 'squad-01-test');
 });
 
 test('SEC-09: vite build fails loudly on STRICT_DEPLOY_CHECK=1 UPI_ID=YOUR-UPI-ID@bank and VERCEL=1', async () => {
