@@ -9,7 +9,7 @@
       "headers": [
         {
           "key": "Content-Security-Policy",
-          "value": "default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'none'; form-action 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: https://*.supabase.co https://i.ytimg.com; connect-src 'self' data: blob: https://RENDER_URL https://*.supabase.co wss://*.supabase.co; frame-src 'self' https://www.youtube.com https://www.youtube-nocookie.com"
+          "value": "default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'none'; form-action 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: https://*.supabase.co https://i.ytimg.com; connect-src 'self' data: blob: https://tournament.velomvisuals.com https://*.supabase.co wss://*.supabase.co; frame-src 'self' https://www.youtube.com https://www.youtube-nocookie.com"
         },
         {
           "key": "Strict-Transport-Security",
@@ -37,7 +37,7 @@
   "rewrites": [
     {
       "source": "/api/(.*)",
-      "destination": "https://RENDER_URL/api/$1"
+      "destination": "https://tournament.velomvisuals.com/api/$1"
     },
     {
       "source": "/((?!api|assets|images|favicon|ragnarok-register-qr|sitemap\\.xml|robots\\.txt).*)",

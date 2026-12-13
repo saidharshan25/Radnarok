@@ -10,7 +10,7 @@ import { isValidUpiId } from '../../src/lib/upi.js';
 
 const execFileAsync = promisify(execFile);
 
-test('SEC-01 & SEC-09: vercel.json configures security headers, CSP, RENDER_URL placeholder, and safe SPA fallback', () => {
+test('SEC-01 & SEC-09: vercel.json configures security headers, CSP, valid backend host, and safe SPA fallback', () => {
   const vercelRaw = fs.readFileSync(path.resolve(process.cwd(), 'vercel.json'), 'utf8');
   const vercel = JSON.parse(vercelRaw) as {
     headers?: Array<{ source: string; headers: Array<{ key: string; value: string }> }>;
@@ -40,21 +40,29 @@ test('SEC-01 & SEC-09: vercel.json configures security headers, CSP, RENDER_URL 
   assert.ok(csp.includes('https://fonts.gstatic.com'));
   assert.ok(csp.includes('https://www.youtube.com'));
   assert.ok(csp.includes('https://www.youtube-nocookie.com'));
-  assert.ok(csp.includes('https://RENDER_URL'));
+  assert.equal(csp.includes('RENDER_URL'), false, 'RENDER_URL placeholder must be replaced');
+  assert.ok(csp.includes('https://tournament.velomvisuals.com'));
 
   assert.ok(Array.isArray(vercel.rewrites) && vercel.rewrites.length >= 2);
   assert.equal(vercel.rewrites[0].source, '/api/(.*)');
-  assert.equal(vercel.rewrites[0].destination, 'https://RENDER_URL/api/$1');
+  assert.equal(vercel.rewrites[0].destination, 'https://tournament.velomvisuals.com/api/$1');
   assert.ok(vercel.rewrites[1].source.includes('(?!api|'));
 });
 
-test('SEC-09: checkVercelPlaceholder flags RENDER_URL and passes once replaced', () => {
+test('SEC-09: checkVercelPlaceholder passes on repo vercel.json and flags RENDER_URL in temp fixture', () => {
   const realCheck = checkVercelPlaceholder(process.cwd());
-  assert.equal(realCheck.ok, false);
-  assert.ok(realCheck.message?.includes('RENDER_URL'));
+  assert.equal(realCheck.ok, true, realCheck.message);
 
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ragnarok-vercel-'));
   try {
+    fs.writeFileSync(
+      path.join(tmpDir, 'vercel.json'),
+      JSON.stringify({ rewrites: [{ source: '/api/(.*)', destination: 'https://RENDER_URL/api/$1' }] })
+    );
+    const placeholderCheck = checkVercelPlaceholder(tmpDir);
+    assert.equal(placeholderCheck.ok, false);
+    assert.ok(placeholderCheck.message?.includes('RENDER_URL'));
+
     fs.writeFileSync(
       path.join(tmpDir, 'vercel.json'),
       JSON.stringify({ rewrites: [{ source: '/api/(.*)', destination: 'https://ragnarok-api.onrender.com/api/$1' }] })
@@ -112,11 +120,7 @@ test('SEC-09: vite build fails loudly on STRICT_DEPLOY_CHECK=1 UPI_ID=YOUR-UPI-I
     },
     (err: { stderr?: string; message?: string }) => {
       const output = `${err.stderr ?? ''}\n${err.message ?? ''}`;
-      return (
-        output.includes('RENDER_URL') &&
-        output.includes('UPI_ID') &&
-        output.includes('DEPLOY CONFIG ERROR')
-      );
+      return output.includes('UPI_ID') && output.includes('DEPLOY CONFIG ERROR');
     }
   );
 });
