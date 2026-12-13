@@ -39,11 +39,11 @@ insert into public.squads (
   ('10000000-0000-4000-8000-000000000016', 'RGN-DEL16', 'Delhi Berserkers',     'Kabir Sharma',    '9000000016', 'captain16@example.com', '9000000016', 'confirmed',       'Seed test squad', true, now() - interval '1 day'),
   ('10000000-0000-4000-8000-000000000017', 'RGN-TJR17', 'Tanjore Fenrir',       'Surya Prakash',   '9000000017', 'captain17@example.com', '9000000017', 'confirmed',       'Seed test squad', true, now() - interval '1 day'),
   ('10000000-0000-4000-8000-000000000018', 'RGN-POL18', 'Pollachi Ronin',       'Naveen Kumar',    '9000000018', 'captain18@example.com', '9000000018', 'confirmed',       'Seed test squad', true, now() - interval '12 hours'),
-  ('10000000-0000-4000-8000-000000000019', 'TMP-PND19', 'Tiruppur Fury',        'Ashwin K',        '9000000019', 'captain19@example.com', '9000000019', 'pending_payment', 'Awaiting UPI confirmation', true, now() - interval '8 hours'),
-  ('10000000-0000-4000-8000-000000000020', 'TMP-PND20', 'Hosur Hunters',        'Yashwanth R',     '9000000020', 'captain20@example.com', '9000000020', 'pending_payment', 'Awaiting Razorpay retry', true, now() - interval '6 hours'),
-  ('10000000-0000-4000-8000-000000000021', 'TMP-PND21', 'Nagercoil Ninjas',     'Jebin Samuel',    '9000000021', 'captain21@example.com', '9000000021', 'pending_payment', 'Check player #3 contact details', true, now() - interval '4 hours'),
-  ('10000000-0000-4000-8000-000000000022', 'TMP-PND22', 'Karur Knights',        'Santhosh V',      '9000000022', 'captain22@example.com', '9000000022', 'pending_payment', 'Draft created', true, now() - interval '2 hours'),
-  ('10000000-0000-4000-8000-000000000023', 'TMP-CNC23', 'Ooty Outlaws',         'Gokul Krishnan',  '9000000023', 'captain23@example.com', '9000000023', 'cancelled',       'Captain requested withdrawal', true, now() - interval '3 days'),
+  ('10000000-0000-4000-8000-000000000019', 'RGN-PND19', 'Tiruppur Fury',        'Ashwin K',        '9000000019', 'captain19@example.com', '9000000019', 'pending_payment', 'Awaiting UPI UTR verification', true, now() - interval '8 hours'),
+  ('10000000-0000-4000-8000-000000000020', 'RGN-PND20', 'Hosur Hunters',        'Yashwanth R',     '9000000020', 'captain20@example.com', '9000000020', 'pending_payment', 'Awaiting UPI UTR submission', true, now() - interval '6 hours'),
+  ('10000000-0000-4000-8000-000000000021', 'RGN-PND21', 'Nagercoil Ninjas',     'Jebin Samuel',    '9000000021', 'captain21@example.com', '9000000021', 'pending_payment', 'UTR submitted — verify against bank statement', true, now() - interval '4 hours'),
+  ('10000000-0000-4000-8000-000000000022', 'RGN-PND22', 'Karur Knights',        'Santhosh V',      '9000000022', 'captain22@example.com', '9000000022', 'pending_payment', 'Draft created', true, now() - interval '2 hours'),
+  ('10000000-0000-4000-8000-000000000023', 'RGN-CNC23', 'Ooty Outlaws',         'Gokul Krishnan',  '9000000023', 'captain23@example.com', '9000000023', 'cancelled',       'Captain requested withdrawal', true, now() - interval '3 days'),
   ('10000000-0000-4000-8000-000000000024', 'RGN-DSQ24', 'Dindigul Dragoons',    'Bala Murugan',    '9000000024', 'captain24@example.com', '9000000024', 'disqualified',    'Emulator detected in screening', true, now() - interval '2 days');
 
 -- -----------------------------------------------------------------------------
@@ -71,24 +71,44 @@ cross join lateral generate_series(
 ) as gs(slot)
 where s.is_test = true;
 
+-- Mark two pending squads under manual UPI review so admin Payments tab has pending UTR rows
+update public.squads
+set
+  manual_payment_status = 'under_review',
+  manual_payment_claimed_at = now() - interval '3 hours',
+  expires_at = now() + interval '30 days'
+where id in (
+  '10000000-0000-4000-8000-000000000019',
+  '10000000-0000-4000-8000-000000000021'
+);
+
 -- -----------------------------------------------------------------------------
--- 3. PAYMENTS (paid pay_TEST_ entries for 18 confirmed + created for 4 pending)
+-- 3. PAYMENTS (UPI QR paid entries for 18 confirmed + submitted UTRs for 2 pending)
 -- -----------------------------------------------------------------------------
 insert into public.payments (
-  squad_id, razorpay_order_id, razorpay_payment_id, amount, status, verified_at, is_test, created_at
+  squad_id, payment_method, utr, payer_note, amount, amount_received, status,
+  submitted_at, verified_at, confirmed_by, confirmed_at, is_test, created_at
 )
 select
   s.id,
-  'order_TEST_' || lpad(right(s.id::text, 2), 2, '0'),
-  case when s.status = 'confirmed' then 'pay_TEST_' || lpad(right(s.id::text, 2), 2, '0') else null end,
+  'upi_qr',
+  '4123456789' || lpad(right(s.id::text, 2), 2, '0'),
+  s.captain_name,
   14900,
-  case when s.status = 'confirmed' then 'paid' else 'created' end,
-  case when s.status = 'confirmed' then s.created_at + interval '3 minutes' else null end,
+  case when s.status = 'confirmed' then 149 else null end,
+  case when s.status = 'confirmed' then 'paid' else 'submitted' end,
+  s.created_at + interval '2 minutes',
+  case when s.status = 'confirmed' then s.created_at + interval '10 minutes' else null end,
+  case when s.status = 'confirmed' then 'admin@velomvisuals.com' else null end,
+  case when s.status = 'confirmed' then s.created_at + interval '10 minutes' else null end,
   true,
   s.created_at
 from public.squads s
 where s.is_test = true
-  and s.status in ('confirmed', 'pending_payment');
+  and (
+    s.status = 'confirmed'
+    or s.id in ('10000000-0000-4000-8000-000000000019', '10000000-0000-4000-8000-000000000021')
+  );
 
 -- -----------------------------------------------------------------------------
 -- 4. 16-SQUAD KNOCKOUT BRACKET (R16 + QF completed, SF scheduled, Final pending)

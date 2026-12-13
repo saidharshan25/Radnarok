@@ -41,7 +41,7 @@ create table if not exists public.squads (
     check (status in ('pending_payment', 'confirmed', 'cancelled', 'disqualified')),
   admin_notes text,
   captain_auth_user_id uuid,
-  expires_at timestamptz not null default (now() + interval '30 minutes'),
+  expires_at timestamptz not null default (now() + interval '48 hours'),
   manual_payment_claimed_at timestamptz,
   manual_payment_status text not null default 'none'
     check (manual_payment_status in ('none', 'under_review', 'rejected', 'confirmed')),
@@ -52,10 +52,13 @@ create table if not exists public.squads (
 alter table public.squads
   add column if not exists admin_notes text,
   add column if not exists captain_auth_user_id uuid,
-  add column if not exists expires_at timestamptz not null default (now() + interval '30 minutes'),
+  add column if not exists expires_at timestamptz not null default (now() + interval '48 hours'),
   add column if not exists manual_payment_claimed_at timestamptz,
   add column if not exists manual_payment_status text not null default 'none',
   add column if not exists is_test boolean not null default false;
+
+alter table public.squads
+  alter column expires_at set default (now() + interval '48 hours');
 
 create index if not exists idx_squads_code
   on public.squads (squad_code);
@@ -181,22 +184,69 @@ create table if not exists public.payments (
   squad_id uuid not null references public.squads(id) on delete cascade,
   razorpay_order_id text unique,
   razorpay_payment_id text unique,
+  utr text,
+  payer_note text,
+  payment_method text not null default 'upi_qr',
   amount integer not null check (amount > 0),
-  status text not null default 'created'
-    check (status in ('created', 'authorized', 'captured', 'paid', 'failed', 'refunded')),
+  amount_received integer,
+  status text not null default 'submitted'
+    check (status in ('created', 'authorized', 'captured', 'paid', 'failed', 'refunded', 'submitted', 'rejected')),
+  submitted_at timestamptz,
   verified_at timestamptz,
+  confirmed_by text,
+  confirmed_at timestamptz,
+  reject_reason text,
   is_test boolean not null default false,
   created_at timestamptz not null default now()
 );
 
 alter table public.payments
+  add column if not exists utr text,
+  add column if not exists payer_note text,
+  add column if not exists payment_method text not null default 'upi_qr',
+  add column if not exists amount_received integer,
+  add column if not exists submitted_at timestamptz,
+  add column if not exists confirmed_by text,
+  add column if not exists confirmed_at timestamptz,
+  add column if not exists reject_reason text,
   add column if not exists is_test boolean not null default false;
+
+alter table public.payments
+  alter column razorpay_order_id drop not null,
+  alter column razorpay_payment_id drop not null;
+
+do $$
+declare
+  v_con record;
+begin
+  for v_con in
+    select c.conname
+    from pg_constraint c
+    join pg_class t on t.oid = c.conrelid
+    join pg_namespace n on n.oid = t.relnamespace
+    where n.nspname = 'public'
+      and t.relname = 'payments'
+      and c.contype = 'c'
+      and pg_get_constraintdef(c.oid) ilike '%status%'
+      and pg_get_constraintdef(c.oid) ilike '%created%'
+  loop
+    execute format('alter table public.payments drop constraint if exists %I', v_con.conname);
+  end loop;
+end $$;
+
+alter table public.payments
+  add constraint payments_status_check
+  check (status in ('created', 'authorized', 'captured', 'paid', 'failed', 'refunded', 'submitted', 'rejected'));
+
+create unique index if not exists idx_payments_utr_unique
+  on public.payments (lower(utr))
+  where utr is not null;
 
 create index if not exists idx_payments_squad_id
   on public.payments (squad_id);
 
 -- -----------------------------------------------------------------------------
--- 4B. ORPHAN PAYMENTS (recovery table when verified payment arrives after squad removal)
+-- 4B. ORPHAN PAYMENTS (recovery table when verified payment arrives after squad removal or capacity full)
 -- -----------------------------------------------------------------------------
 create table if not exists public.orphan_payments (
   id uuid primary key default gen_random_uuid(),
@@ -204,8 +254,8 @@ create table if not exists public.orphan_payments (
   razorpay_payment_id text not null unique,
   amount integer not null check (amount > 0),
   currency text not null default 'INR',
-  source text not null default 'checkout'
-    check (source in ('checkout', 'webhook', 'payment_page')),
+  source text not null default 'upi_qr'
+    check (source in ('checkout', 'webhook', 'payment_page', 'upi_qr')),
   reason text not null default 'squad_missing',
   squad_code text,
   squad_id uuid,
@@ -217,6 +267,28 @@ create table if not exists public.orphan_payments (
   resolved_at timestamptz,
   created_at timestamptz not null default now()
 );
+
+do $$
+declare
+  v_con record;
+begin
+  for v_con in
+    select c.conname
+    from pg_constraint c
+    join pg_class t on t.oid = c.conrelid
+    join pg_namespace n on n.oid = t.relnamespace
+    where n.nspname = 'public'
+      and t.relname = 'orphan_payments'
+      and c.contype = 'c'
+      and pg_get_constraintdef(c.oid) ilike '%source%'
+  loop
+    execute format('alter table public.orphan_payments drop constraint if exists %I', v_con.conname);
+  end loop;
+end $$;
+
+alter table public.orphan_payments
+  add constraint orphan_payments_source_check
+  check (source in ('checkout', 'webhook', 'payment_page', 'upi_qr'));
 
 create index if not exists idx_orphan_payments_unresolved
   on public.orphan_payments (resolved, created_at desc);
@@ -526,7 +598,7 @@ as $$
               select 1
               from public.payments pay
               where pay.squad_id = sq.id
-                and pay.status in ('created', 'authorized', 'captured', 'paid')
+                and pay.status in ('created', 'authorized', 'captured', 'paid', 'submitted')
             )
           )
         )
@@ -648,7 +720,7 @@ declare
   v_deleted integer := 0;
 begin
   -- Cascades to players and failed/refunded payments; NEVER touches squads with
-  -- any created/authorized/captured/paid payment row or claimed manual review
+  -- any created/authorized/captured/paid/submitted payment row or claimed manual review
   delete from public.squads s
   where s.status = 'pending_payment'
     and s.expires_at < now()
@@ -658,7 +730,7 @@ begin
       select 1
       from public.payments p
       where p.squad_id = s.id
-        and p.status in ('created', 'authorized', 'captured', 'paid')
+        and p.status in ('created', 'authorized', 'captured', 'paid', 'submitted')
     );
 
   get diagnostics v_deleted = row_count;
@@ -679,7 +751,7 @@ create or replace function public.register_squad(
   p_captain_email text,
   p_captain_whatsapp text,
   p_players jsonb,
-  p_expiry_minutes integer default 30
+  p_expiry_minutes integer default 2880
 )
 returns table (
   squad_id uuid,
@@ -697,7 +769,7 @@ declare
   v_squad_id uuid;
   v_squad_code text;
   v_dup_mobile text;
-  v_expiry interval := make_interval(mins => greatest(1, coalesce(p_expiry_minutes, 30)));
+  v_expiry interval := make_interval(mins => greatest(1, coalesce(p_expiry_minutes, 2880)));
 begin
   -- 0. Release expired pending_payment squads (> 30 min) before checking duplicates
   perform public.cleanup_expired_pending_squads();
