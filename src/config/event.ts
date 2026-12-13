@@ -7,7 +7,7 @@ import { isValidUpiId } from '../lib/upi';
 
 export const REGISTRATION_DEADLINE = '2026-12-18T23:59:00+05:30';
 export const UPI_ID = 'saidharshan0800@okaxis';
-export const UPI_PAYEE_NAME = 'Velom Visuals';
+export const UPI_PAYEE_NAME = 'Sai Dharshan';
 export const ENTRY_FEE = 149;
 
 export { isValidUpiId };
@@ -106,7 +106,7 @@ export const EVENT_CONFIG = {
 
     formatDetails: {
       title: 'KNOCKOUT & BRACKET FORMAT',
-      badge: 'PLACEHOLDER',
+      badge: 'TO BE ANNOUNCED',
       overview:
         '[PLACEHOLDER: Single-elimination knockout bracket leading into Semifinals and Grand Finals. Exact Best-of-1 (BO1) / Best-of-3 (BO3) / Best-of-5 (BO5) round lengths will be locked after final squad count is confirmed.]',
       stages: [
@@ -181,8 +181,8 @@ export const EVENT_CONFIG = {
     },
     {
       phase: 'BRACKET SEEDING & LOBBY CHECK-IN',
-      dateLabel: '[PLACEHOLDER: Date TBA]',
-      timeLabel: '[PLACEHOLDER: 30 mins prior to Round 1]',
+      dateLabel: 'To be announced',
+      timeLabel: '30 mins prior to Round 1',
       details: 'Bracket drops in WhatsApp & Discord captain lobbies.',
       status: 'tba',
     },

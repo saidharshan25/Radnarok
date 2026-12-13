@@ -1,9 +1,7 @@
 import {
   ExternalLink,
-  Flame,
   Globe,
   Instagram,
-  Layers,
   Mail,
   MessageCircle,
   Phone,
@@ -12,11 +10,11 @@ import {
 import { PageHero } from '../components/layout/PageHero';
 import { PageTransition } from '../components/layout/PageTransition';
 import { PageMeta } from '../components/seo/PageMeta';
-import { Badge, Card, NeonButton, ScrollReveal, SectionHeading } from '../components/ui';
+import { Badge, Card, NeonButton, ScrollReveal } from '../components/ui';
 import { EVENT_CONFIG } from '../config/event';
 
 export function AboutPage() {
-  const { aboutPage, contact, links, brand, tournament } = EVENT_CONFIG;
+  const { contact, links, brand, tournament } = EVENT_CONFIG;
 
   return (
     <PageTransition>
@@ -42,62 +40,6 @@ export function AboutPage() {
           </>
         }
       />
-
-      {/* Ragnarok Story Section */}
-      <section className="relative z-20 py-16 sm:py-20">
-        <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
-          <ScrollReveal>
-            <Card className="p-6 sm:p-10">
-              <SectionHeading
-                eyebrow={aboutPage.ragnarokStoryEyebrow}
-                title="The"
-                highlight="RAGNAROK story"
-                icon={<Flame className="h-3.5 w-3.5" />}
-              />
-
-              <div className="mt-6 space-y-4 text-sm leading-relaxed text-zinc-400 sm:text-base">
-                {aboutPage.ragnarokStoryParagraphs.map((para, idx) => (
-                  <p key={idx}>{para}</p>
-                ))}
-              </div>
-            </Card>
-          </ScrollReveal>
-        </div>
-      </section>
-
-      {/* Velom Visuals Branding & Services */}
-      <section className="relative z-20 border-y border-white/[0.07] bg-[#0B0D12]/70 py-16 sm:py-20">
-        <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
-          <ScrollReveal>
-            <SectionHeading
-              eyebrow={aboutPage.velomEyebrow}
-              title="Velom"
-              highlight="Visuals"
-              subtitle={aboutPage.velomSummary}
-              icon={<Layers className="h-3.5 w-3.5" />}
-            />
-          </ScrollReveal>
-
-          <div className="mt-10 grid gap-4 md:grid-cols-3">
-            {aboutPage.services.map((service, idx) => (
-              <ScrollReveal key={service.title} delay={idx * 0.08}>
-                <Card className="flex h-full flex-col justify-between">
-                  <div>
-                    <Badge variant="neutral">{service.tag}</Badge>
-                    <h3 className="font-heading mt-4 text-lg font-semibold text-white">
-                      {service.title}
-                    </h3>
-                    <p className="mt-2 text-sm leading-relaxed text-zinc-400">
-                      {service.description}
-                    </p>
-                  </div>
-                  <div className="mt-6 h-px w-12 bg-[#FF5A1F]" />
-                </Card>
-              </ScrollReveal>
-            ))}
-          </div>
-        </div>
-      </section>
 
       {/* Contact Card & Social Links */}
       <section className="relative z-20 py-16 sm:py-24">
@@ -232,11 +174,6 @@ export function AboutPage() {
                         <ExternalLink className="h-3 w-3" />
                       </NeonButton>
                     </div>
-                  </div>
-
-                  <div className="mt-6 border-t border-white/[0.07] pt-4 text-xs text-muted-dim">
-                    Update all social &amp; contact URLs in{' '}
-                    <code className="text-zinc-400">src/config/event.ts</code>.
                   </div>
                 </Card>
               </ScrollReveal>
