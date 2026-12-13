@@ -37,133 +37,17 @@ interface StandingsRow {
   points: number;
 }
 
-const SAMPLE_BRACKET: PublicMatch[] = [
-  {
-    id: 'qf-1',
-    round: 'QUARTERFINALS',
-    match_order: 1,
-    status: 'completed',
-    squad_a: 's1',
-    squad_a_name: 'FROSTBITE [PLACEHOLDER]',
-    squad_a_code: 'RGN-DEMO1',
-    squad_b: 's2',
-    squad_b_name: 'VALKYRIE X [PLACEHOLDER]',
-    squad_b_code: 'RGN-DEMO2',
-    winner: 's1',
-    winner_name: 'FROSTBITE [PLACEHOLDER]',
-    squad_a_kills: 14,
-    squad_b_kills: 9,
-    scheduled_at: null,
-  },
-  {
-    id: 'qf-2',
-    round: 'QUARTERFINALS',
-    match_order: 2,
-    status: 'completed',
-    squad_a: 's3',
-    squad_a_name: 'FENRIR CLAN [PLACEHOLDER]',
-    squad_a_code: 'RGN-DEMO3',
-    squad_b: 's4',
-    squad_b_name: 'EMBER VANGUARD [PLACEHOLDER]',
-    squad_b_code: 'RGN-DEMO4',
-    winner: 's4',
-    winner_name: 'EMBER VANGUARD [PLACEHOLDER]',
-    squad_a_kills: 8,
-    squad_b_kills: 15,
-    scheduled_at: null,
-  },
-  {
-    id: 'sf-1',
-    round: 'SEMIFINALS',
-    match_order: 1,
-    status: 'live',
-    squad_a: 's1',
-    squad_a_name: 'FROSTBITE [PLACEHOLDER]',
-    squad_a_code: 'RGN-DEMO1',
-    squad_b: 's4',
-    squad_b_name: 'EMBER VANGUARD [PLACEHOLDER]',
-    squad_b_code: 'RGN-DEMO4',
-    winner: null,
-    winner_name: null,
-    squad_a_kills: 0,
-    squad_b_kills: 0,
-    scheduled_at: null,
-  },
-  {
-    id: 'gf-1',
-    round: 'GRAND FINAL',
-    match_order: 1,
-    status: 'scheduled',
-    squad_a: null,
-    squad_a_name: 'TBD — SEMIFINAL 1 WINNER',
-    squad_a_code: null,
-    squad_b: null,
-    squad_b_name: 'TBD — SEMIFINAL 2 WINNER',
-    squad_b_code: null,
-    winner: null,
-    winner_name: null,
-    squad_a_kills: 0,
-    squad_b_kills: 0,
-    scheduled_at: null,
-  },
-];
-
-const SAMPLE_STANDINGS: StandingsRow[] = [
-  {
-    squad_id: 's4',
-    squad_code: 'RGN-DEMO4',
-    squad_name: 'EMBER VANGUARD [PLACEHOLDER]',
-    matches_played: 1,
-    wins: 1,
-    losses: 0,
-    kills: 15,
-    points: 18,
-  },
-  {
-    squad_id: 's1',
-    squad_code: 'RGN-DEMO1',
-    squad_name: 'FROSTBITE [PLACEHOLDER]',
-    matches_played: 1,
-    wins: 1,
-    losses: 0,
-    kills: 14,
-    points: 17,
-  },
-  {
-    squad_id: 's2',
-    squad_code: 'RGN-DEMO2',
-    squad_name: 'VALKYRIE X [PLACEHOLDER]',
-    matches_played: 1,
-    wins: 0,
-    losses: 1,
-    kills: 9,
-    points: 9,
-  },
-  {
-    squad_id: 's3',
-    squad_code: 'RGN-DEMO3',
-    squad_name: 'FENRIR CLAN [PLACEHOLDER]',
-    matches_played: 1,
-    wins: 0,
-    losses: 1,
-    kills: 8,
-    points: 8,
-  },
-];
-
 export function LeaderboardPage() {
   const prefersReducedMotion = useReducedMotion();
   const [matches, setMatches] = useState<PublicMatch[]>([]);
   const [standings, setStandings] = useState<StandingsRow[]>([]);
-  const [usingPreview, setUsingPreview] = useState(true);
   const [realtimeLive, setRealtimeLive] = useState(false);
   const [dataState, setDataState] = useState<'loading' | 'ready' | 'error'>('loading');
 
   const loadData = useCallback(async () => {
     if (!supabase) {
-      setMatches(SAMPLE_BRACKET);
-      setStandings(SAMPLE_STANDINGS);
-      setUsingPreview(true);
+      setMatches([]);
+      setStandings([]);
       setDataState('ready');
       return;
     }
@@ -175,9 +59,8 @@ export function LeaderboardPage() {
       ]);
 
       if (matchRes.error && leaderRes.error) {
-        setMatches(SAMPLE_BRACKET);
-        setStandings(SAMPLE_STANDINGS);
-        setUsingPreview(true);
+        setMatches([]);
+        setStandings([]);
         setDataState('error');
         return;
       }
@@ -187,12 +70,10 @@ export function LeaderboardPage() {
 
       setMatches(liveMatches);
       setStandings(liveStandings);
-      setUsingPreview(false);
       setDataState('ready');
     } catch {
-      setMatches(SAMPLE_BRACKET);
-      setStandings(SAMPLE_STANDINGS);
-      setUsingPreview(true);
+      setMatches([]);
+      setStandings([]);
       setDataState('error');
     }
   }, []);
@@ -269,14 +150,6 @@ export function LeaderboardPage() {
 
   // Derive Hall of Legends podium after Grand Final if completed
   const podiumNames = useMemo(() => {
-    if (usingPreview) {
-      return {
-        first: 'TO BE CROWNED',
-        second: 'TO BE CROWNED',
-        third: 'TO BE CROWNED',
-      };
-    }
-
     const finalMatch = matches.find(
       (m) =>
         m.round.toLowerCase().includes('final') &&
@@ -307,7 +180,7 @@ export function LeaderboardPage() {
       second,
       third: thirdRow?.squad_name ?? 'TO BE CROWNED',
     };
-  }, [matches, standings, usingPreview]);
+  }, [matches, standings]);
 
   return (
     <PageTransition>
@@ -321,13 +194,10 @@ export function LeaderboardPage() {
         imageAlt="RAGNAROK Leaderboard Arena"
         overlayOpacity={0.84}
         badges={
-          <>
-            <Badge variant={realtimeLive ? 'live' : 'neutral'}>
-              <Radio className="h-3 w-3" />
-              {realtimeLive ? 'Live updates' : 'Syncing'}
-            </Badge>
-            {usingPreview && <Badge variant="neutral">Preview data</Badge>}
-          </>
+          <Badge variant={realtimeLive ? 'live' : 'neutral'}>
+            <Radio className="h-3 w-3" />
+            {realtimeLive ? 'Live updates' : 'Syncing'}
+          </Badge>
         }
         title="Leaderboard"
         description="Live knockout bracket, squad standings and the Hall of Legends podium, updated as results are verified."
@@ -337,8 +207,7 @@ export function LeaderboardPage() {
         <div className="relative z-20 border-b border-amber-500/20 bg-amber-500/[0.06]">
           <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-3 px-4 py-3 text-xs leading-relaxed text-amber-100 sm:px-6 lg:px-8">
             <p className="min-w-0 flex-1">
-              Live standings are temporarily unavailable. The bracket below is preview data, not
-              official results.
+              Live standings are temporarily unavailable. Please retry in a moment.
             </p>
             <button
               type="button"

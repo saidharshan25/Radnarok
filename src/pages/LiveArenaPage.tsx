@@ -59,25 +59,6 @@ interface CaptainRoomCredential {
   room_password: string | null;
 }
 
-const SAMPLE_ANNOUNCEMENTS: AnnouncementRow[] = [
-  {
-    id: 'sample-1',
-    title: 'WELCOME TO RAGNAROK LIVE ARENA [PLACEHOLDER]',
-    body: 'Live match calls, bracket updates, and urgent lobby notices appear here in real time once tournament day begins.',
-    tag: 'INFO',
-    pinned: true,
-    created_at: new Date().toISOString(),
-  },
-  {
-    id: 'sample-2',
-    title: 'CAPTAIN CHECK-IN PROTOCOL [PLACEHOLDER]',
-    body: 'Verify your squad below with Squad Code + Captain Email Magic Link 30 minutes before your match to unlock your Custom Room ID & Password.',
-    tag: 'MATCH',
-    pinned: false,
-    created_at: new Date(Date.now() - 3600_000).toISOString(),
-  },
-];
-
 function extractYoutubeId(raw: string | null | undefined): string {
   const val = (raw ?? '').trim();
   if (!val || val.includes('PLACEHOLDER')) return '';
@@ -102,7 +83,6 @@ export function LiveArenaPage() {
   const [announcements, setAnnouncements] = useState<AnnouncementRow[]>([]);
   const [matches, setMatches] = useState<PublicScheduleMatch[]>([]);
   const [adminStreamUrl, setAdminStreamUrl] = useState<string | null>(null);
-  const [usingSampleFeed, setUsingSampleFeed] = useState(true);
   const [feedState, setFeedState] = useState<'loading' | 'ready' | 'error'>('loading');
 
   // Supabase Auth session for captain room credentials (email magic link only)
@@ -127,9 +107,8 @@ export function LiveArenaPage() {
 
   const loadPublicArena = useCallback(async () => {
     if (!supabase) {
-      setAnnouncements(SAMPLE_ANNOUNCEMENTS);
+      setAnnouncements([]);
       setMatches([]);
-      setUsingSampleFeed(true);
       setFeedState('ready');
       return;
     }
@@ -146,9 +125,8 @@ export function LiveArenaPage() {
       ]);
 
       if (annRes.error && matchRes.error) {
-        setAnnouncements(SAMPLE_ANNOUNCEMENTS);
+        setAnnouncements([]);
         setMatches([]);
-        setUsingSampleFeed(true);
         setFeedState('error');
         return;
       }
@@ -161,19 +139,12 @@ export function LiveArenaPage() {
         setAdminStreamUrl(settingsData.stream_url ?? null);
       }
 
-      if (annData.length === 0) {
-        setAnnouncements([]);
-        setUsingSampleFeed(false);
-      } else {
-        setAnnouncements(annData);
-        setUsingSampleFeed(false);
-      }
+      setAnnouncements(annData);
       setMatches(matchData);
       setFeedState('ready');
     } catch {
-      setAnnouncements(SAMPLE_ANNOUNCEMENTS);
+      setAnnouncements([]);
       setMatches([]);
-      setUsingSampleFeed(true);
       setFeedState('error');
     }
   }, []);
@@ -446,7 +417,7 @@ export function LiveArenaPage() {
             {/* Announcements Feed */}
             <div className="lg:col-span-6">
               <SectionHeading
-                eyebrow={usingSampleFeed ? 'Preview feed' : 'Realtime feed'}
+                eyebrow="Realtime feed"
                 title="Arena"
                 highlight="announcements"
                 icon={<Bell className="h-3.5 w-3.5" />}

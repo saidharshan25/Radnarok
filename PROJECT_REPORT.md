@@ -2,7 +2,7 @@
 
 **Prepared for:** Velom Visuals Organizers, Partners & Sponsors  
 **Event:** Ragnarok – The Last Stand (Free Fire · Clash Squad Tournament)  
-**Website Address:** ragnarok.velomvisuals.com  
+**Website Address:** tournament.velomvisuals.com  
 
 ---
 
@@ -123,7 +123,7 @@ To preview how the website looks and operates once a tournament is underway, a f
 - Four-step squad registration, player ID checks, screenshot upload, online payment flow, digital entry pass, and instant payment retry ready.
 - Live Leaderboard, Live Arena broadcast view, Captain Vault, Rules, About, Tournament, and Registration Status pages built.
 - Private Admin Dashboard with roster verification, payment ledger, match manager, announcements, settings, and spreadsheet downloads complete.
-- Privacy rules, spam protection, 30-minute abandoned registration release, and printable registration poster image for ragnarok.velomvisuals.com ready.
+- Privacy rules, spam protection, 30-minute abandoned registration release, and printable registration poster image for tournament.velomvisuals.com ready.
 - Sample tournament set and one-step cleanup prepared for preview and testing.
 
 ### Still Needed Before Launch
@@ -131,5 +131,5 @@ To preview how the website looks and operates once a tournament is underway, a f
 2. **Finalize Official Rules:** Review and confirm the eight draft sections on the Rules page with referees and organizers.
 3. **Approve Live Payment Account:** Switch the online payment account from test mode to approved live mode so real ₹149 payments go to Velom Visuals.
 4. **Connect Official Email Sender:** Finish setting up hello@velomvisuals.com for sending Captain Vault sign-in emails cleanly so messages do not land in spam, and customize the tournament email design.
-5. **Publish on Official Domain & Lock Organizer Access:** Connect the finished website to **ragnarok.velomvisuals.com**, create the private Velom Visuals organizer login, and turn off open account signups so only organizers and confirmed captains can sign in.
+5. **Publish on Official Domain & Lock Organizer Access:** Connect the finished website to **tournament.velomvisuals.com**, create the private Velom Visuals organizer login, and turn off open account signups so only organizers and confirmed captains can sign in.
 6. **Clear Sample Test Data:** Run the one-step sample data cleanup right before opening registration to the public so the slot counter and leaderboard start fresh at zero.
