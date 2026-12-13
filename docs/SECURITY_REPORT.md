@@ -1,6 +1,6 @@
 # RAGNAROK – THE LAST STAND: Security Audit Report (Post-Fix Re-Audit)
 
-> **Audit Scope & Method**: Static code trace, automated security regression tests (`server/__tests__/sec*.test.ts`), build/typecheck/lint/audit checks, and Chromium CSP verification across the React/Vite frontend (`src/`, `index.html`, `public/`, `dist/`, `vercel.json`), Express API (`server/`, `api/`, `render.yaml`), and Supabase SQL schema/policies (`supabase/`). No secrets were printed or retrieved, and no live production or real payment accounts were touched.
+> **Audit Scope & Method**: Static code trace, automated security regression tests (`server/__tests__/sec*.test.ts`), build/typecheck/lint/audit checks, and Chromium CSP verification across the React/Vite frontend (`src/`, `index.html`, `public/`, `dist/`, `firebase.json`), Express API (`server/`, `render.yaml`), and Supabase SQL schema/policies (`supabase/`). No secrets were printed or retrieved, and no live production or real payment accounts were touched.
 >
 > **Post-Fix Status (2026-12-13)**: All approved remediations (`SEC-01` through `SEC-12`) have been implemented and updated for the player-contact & direct UPI QR payment architecture (`22/22` automated regression tests pass, `typecheck` / `typecheck:server` / `lint` / `build` exit `0`, `npm audit` reports `0` vulnerabilities, and zero secrets or XSS sinks appear in code or `dist/`).
 >
@@ -12,7 +12,7 @@
 
 | ID | Original Severity | Current Status | Area | Summary |
 | --- | --- | --- | --- | --- |
-| [SEC-01](#sec-01) | **High** | **FIXED (Verified)** | G. Web Hardening | Security headers & Content-Security-Policy added in `vercel.json` (Razorpay domains removed); `sec01.test.ts` (`3/3` passed) |
+| [SEC-01](#sec-01) | **High** | **FIXED (Verified)** | G. Web Hardening | Security headers, Content-Security-Policy, and route `noindex` added in `firebase.json` (Razorpay domains removed); `sec01.test.ts` passed |
 | [SEC-02](#sec-02) | **High** | **FIXED (Verified)** | E/J. Payments & Resilience | Cleanup grants 48h unpaid hold & protects `submitted`/`paid` & `under_review` squads; `orphan_payments` recovery + Admin UI (`sec02.test.ts` passed) |
 | [SEC-03](#sec-03) | **High** | **FIXED (Verified)** | E. Payments & Race Conditions | Atomic capacity lock (`confirm_squad_with_capacity` RPC + serialized JS lock) on admin UTR confirm; `paid, no slot (capacity full)` orphan logging + `Needs refund` badge (`sec03.test.ts` passed) |
 | [SEC-04](#sec-04) | **Medium** | **FIXED (Verified)** | F. Input & Uploads | CSV formula injection neutralized (`sanitizeCsvCell`, `formatCsvPhoneCell`/`formatCsvTextCell`) across squads, players & UPI UTR CSV exports (`sec04.test.ts` passed) |
@@ -20,19 +20,19 @@
 | [SEC-06](#sec-06) | **Medium** | **FIXED (Verified)** | C/F. Auth & Claims | 2h HMAC `registrationToken` (`server/lib/registrationToken.ts`) issued on `/register` and `/status/lookup` (pending squads) and enforced on `POST /api/payment/submit-utr`; UTR format, uniqueness, amount mismatch, admin-only, and idempotency enforced (`sec06.test.ts` passed) |
 | [SEC-07](#sec-07) | **Medium** | **FIXED (Verified)** | B/H. Errors & Info Exposure | Removed Razorpay webhook (`404`); auth email scrubbed from logs; raw `error.message` omitted from `/api/health`, admin routes & global handler (`sec07_08.test.ts` passed) |
 | [SEC-08](#sec-08) | **Medium** | **MITIGATED (Code Fixed; Residual Architectural Notes)** | G. Rate Limits & Enumeration | `/api/live/captain-auth` returns uniform HTTP `403` for unknown/malformed/mismatched codes (`sec07_08.test.ts` passed). Residual notes: `MemoryStore` resets on Render sleep/restart; client `signInWithOtp` relies on Supabase Auth rate limits & signup config |
-| [SEC-09](#sec-09) | **Medium** | **MITIGATED IN CODE (Awaiting Owner Deploy Value)** | G. Web Hardening | `vite.config.ts` fails Vercel/API-configured builds (`VERCEL=1` / `VITE_API_URL`) and `server/app.ts` logs an error on startup if `RENDER_URL` remains; intentional `RENDER_URL` placeholder kept in repo until owner replaces it before Vercel deploy (`sec01.test.ts` passed) |
+| [SEC-09](#sec-09) | **Medium** | **MITIGATED IN CODE (Awaiting Owner Deploy Value)** | G. Web Hardening | `vite.config.ts` fails deploy builds (`STRICT_DEPLOY_CHECK=1` / `FIREBASE_DEPLOY=1` / `VITE_API_URL`) and `server/app.ts` logs an error on startup if `RENDER_URL` remains in `firebase.json` CSP `connect-src` (`sec01.test.ts` passed) |
 | [SEC-10](#sec-10) | **Low** | **FIXED (Verified)** | H. Info Exposure | `PageMeta.tsx` sets `<meta name="robots" content="noindex, nofollow">` on `/admin`, `/status`, `/payment-pending`, `/403`, `/unauthorized`, `/maintenance`, `/styleguide`, and Captain Vault; `robots.txt` disallows `/unauthorized` (`sec10.test.ts` 2/2 passed) |
 | [SEC-11](#sec-11) | **Low** | **FIXED (Verified)** | F. Validation | Admin routes validate UUID params (`requireUuidParam`), status/tag enums, integer `max_squads` (`2..256`), and HTTPS YouTube-allowlisted `stream_url` (`validateStreamUrl`) (`sec11.test.ts` 2/2 passed) |
-| [SEC-12](#sec-12) | **Low** | **FIXED (Verified)** | A/I. Hygiene & Deps | Unused `@supabase/server` and `razorpay` uninstalled, legacy Firebase config files deleted, `npm audit` = `0 vulnerabilities` (`sec12.test.ts` passed) |
+| [SEC-12](#sec-12) | **Low** | **FIXED (Verified)** | A/I. Hygiene & Deps | Unused `@supabase/server`, `razorpay`, and `vercel.json` removed; `firebase.json` configured for Firebase Hosting; `npm audit` = `0 vulnerabilities` (`sec12.test.ts` passed) |
 
 ---
 
 ## 2. Detailed Findings & Remediation Evidence
 
-### <a id="sec-01"></a>SEC-01 — Security Headers & CSP on Vercel Frontend (`vercel.json`)
+### <a id="sec-01"></a>SEC-01 — Security Headers & CSP on Firebase Hosting (`firebase.json`)
 - **Severity**: High | **Status**: **FIXED (Verified)** | **Area**: G (Web Hardening)
-- **Fix Locations**: `vercel.json` (`headers` array), `vite.config.ts` (`verifyVercelConfigPlugin`), `DEPLOYMENT.md`
-- **Resolution & Evidence**: Added `Content-Security-Policy`, `Strict-Transport-Security`, `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: strict-origin-when-cross-origin`, and `Permissions-Policy: camera=(), microphone=(), geolocation=()` to `vercel.json` (and removed unused `razorpay.com` domains after migrating to client-side `qrcode` generation). Verified with `sec01.test.ts` (`3/3` passed).
+- **Fix Locations**: `firebase.json` (`headers` array), `vite.config.ts` (`verifyFirebaseConfigPlugin`), `DEPLOYMENT.md`
+- **Resolution & Evidence**: Added `Content-Security-Policy`, `Strict-Transport-Security`, `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: strict-origin-when-cross-origin`, `Permissions-Policy: camera=(), microphone=(), geolocation=()`, and `X-Robots-Tag: noindex, nofollow` on admin/utility routes in `firebase.json` (with Razorpay origins removed and SPA rewrite `** -> /index.html` only). Verified with `sec01.test.ts`.
 
 ---
 
@@ -88,10 +88,10 @@
 
 ---
 
-### <a id="sec-09"></a>SEC-09 — `RENDER_URL` Placeholder Guard in `vercel.json`
+### <a id="sec-09"></a>SEC-09 — `RENDER_URL` Placeholder Guard in `firebase.json`
 - **Severity**: Medium | **Status**: **MITIGATED IN CODE (Awaiting Owner Deploy Value)** | **Area**: G (Web Hardening)
-- **Fix Locations**: `vercel.json`, `vite.config.ts` (`verifyVercelConfigPlugin`), `server/app.ts` (`checkVercelPlaceholder`), `DEPLOYMENT.md`
-- **Resolution & Evidence**: `vercel.json` intentionally keeps `RENDER_URL` in the template repository until the owner supplies their Render hostname. `verifyVercelConfigPlugin` throws and aborts `vite build` whenever `VERCEL=1`, `STRICT_DEPLOY_CHECK=1`, or a non-empty `VITE_API_URL` is set while `RENDER_URL` remains (or while `VITE_API_URL`'s origin is missing from CSP `connect-src`), and `checkVercelPlaceholder()` logs an error on Render startup if `NODE_ENV=production` still sees `RENDER_URL`. Verified in `server/__tests__/sec01.test.ts`.
+- **Fix Locations**: `firebase.json`, `vite.config.ts` (`verifyFirebaseConfigPlugin`), `server/app.ts` (`checkFirebasePlaceholder`), `DEPLOYMENT.md`
+- **Resolution & Evidence**: `firebase.json` intentionally keeps `RENDER_URL` in CSP `connect-src` until the owner supplies their Render hostname. `verifyFirebaseConfigPlugin` throws and aborts `vite build` whenever `STRICT_DEPLOY_CHECK=1`, `FIREBASE_DEPLOY=1`, `VERCEL=1`, or a non-empty `VITE_API_URL` is set while `RENDER_URL` remains (or while `VITE_API_URL`'s origin is missing from CSP `connect-src`), and `checkFirebasePlaceholder()` logs an error on Render startup if `NODE_ENV=production` still sees `RENDER_URL`. Verified in `server/__tests__/sec01.test.ts`.
 
 ---
 
@@ -109,10 +109,10 @@
 
 ---
 
-### <a id="sec-12"></a>SEC-12 — Unused `@supabase/server`, `razorpay` & Legacy Firebase Files Removed
+### <a id="sec-12"></a>SEC-12 — Unused `@supabase/server`, `razorpay` & `vercel.json` Removed
 - **Severity**: Low | **Status**: **FIXED (Verified)** | **Area**: A (Secrets/Git) & I (Dependencies)
-- **Fix Locations**: `package.json`, `package-lock.json` (removed `@supabase/server` and `razorpay`); deleted `firebase.json`, `.firebaserc`, `.firebase/`
-- **Resolution & Evidence**: `npm audit` reports `0` vulnerabilities across runtime and dev dependencies; `@supabase/server`, `razorpay`, and unused Firebase config/cache files are removed (`server/__tests__/sec12.test.ts` passed). Local git history is tracked on branches from `main`.
+- **Fix Locations**: `package.json`, `package-lock.json` (removed `@supabase/server` and `razorpay`); deleted `vercel.json`; added Firebase Hosting config (`firebase.json`, `.firebaserc`)
+- **Resolution & Evidence**: `npm audit` reports `0` vulnerabilities across runtime and dev dependencies; `@supabase/server`, `razorpay`, and unneeded `vercel.json` are removed (`server/__tests__/sec12.test.ts` passed). Local git history is tracked on branches from `main`.
 
 ---
 
@@ -134,12 +134,12 @@
 1. **Apply Database Migrations in Supabase (`Dashboard → SQL Editor`)**:
    - Run `supabase/migrations/009_upi_qr_payments.sql` (or re-run the merged [`supabase/setup.sql`](file:///D:/Rangnarok/supabase/setup.sql)).
    - Set live `UPI_ID` and `UPI_PAYEE_NAME` in `src/config/event.ts` (and optionally add `public/images/upi-qr.png`), never including any bank account number.
-2. **Replace `RENDER_URL` Before Vercel Deploy (`vercel.json`)**:
-   - Replace both `RENDER_URL` occurrences in `vercel.json` (the CSP `connect-src` entry and `/api/(.*)` rewrite) with your real Render service hostname (e.g. `ragnarok-api.onrender.com`).
+2. **Replace `RENDER_URL` Before Firebase Deploy (`firebase.json`)**:
+   - Replace `RENDER_URL` in `firebase.json` CSP `connect-src` with your real Render service hostname (e.g. `ragnarok-api.onrender.com`), and build with `VITE_API_URL=https://<your-render-service>.onrender.com`.
 3. **Supabase Auth (`Dashboard → Authentication → Providers / Settings`)**: Verify open email signups are restricted/disabled and OTP rate-limiting is configured so non-squad emails cannot flood Magic Link emails via `/auth/v1/otp`.
-4. **Vercel & Render Environment Cleanup**:
-   - Delete removed variables (`VITE_RAZORPAY_KEY_ID`, `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET`, `FF_LOOKUP_URL`) from Render & Vercel.
-   - Verify active Vercel vars (`VITE_API_URL`, `VITE_SUPABASE_URL`, `VITE_SUPABASE_PUBLISHABLE_KEY`, `VITE_SITE_URL`) and Render vars (`NODE_ENV=production`, `ALLOWED_ORIGINS`, `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, optional `REGISTRATION_TOKEN_SECRET`, `SUPPORT_EMAIL`).
+4. **Firebase & Render Environment Cleanup**:
+   - Delete removed variables (`VITE_RAZORPAY_KEY_ID`, `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET`, `FF_LOOKUP_URL`) from Render & local `.env` files.
+   - Verify active frontend build vars (`VITE_API_URL`, `VITE_SUPABASE_URL`, `VITE_SUPABASE_PUBLISHABLE_KEY`, `VITE_SITE_URL`) and Render vars (`NODE_ENV=production`, `ALLOWED_ORIGINS`, `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, optional `REGISTRATION_TOKEN_SECRET`, `SUPPORT_EMAIL`).
 
 ---
 
@@ -149,6 +149,6 @@
 - **Auth tested**: **PASS** — Admin routes enforce `app_metadata.role === 'admin'`; `POST /api/live/captain-auth` returns uniform `403`; `POST /api/payment/submit-utr` requires valid squad-bound HMAC `registrationToken` (`sec06.test.ts`, `sec07_08.test.ts`).
 - **RLS verified**: **PASS (SQL schema reviewed; apply `009`/`setup.sql` in Supabase)** — All 7 tables enable RLS; `anon` is revoked on private tables; `public_*` & `leaderboard` views omit private columns, UTRs, and payer details; `SECURITY DEFINER` RPCs lock `search_path = public`; `player-proofs` stays private and unused.
 - **Server-side validation**: **PASS** — Indian mobile normalization & active-squad uniqueness (`sec05.test.ts`), CSV formula neutralization + text-formatted UTRs/mobiles (`sec04.test.ts`), strict UUID/enum/integer/`https:` YouTube URL validation (`sec11.test.ts`), and scrubbed logs/error responses (`sec07_08.test.ts`).
-- **Dependencies reviewed**: **PASS** — `npm audit` reports **`0 vulnerabilities`**; `@supabase/server`, `razorpay`, and legacy Firebase files are removed (`sec12.test.ts`).
-- **Headers configured**: **PASS IN CODE (deploy action required)** — `vercel.json` configures CSP (without Razorpay domains), HSTS, `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`, and `Permissions-Policy`; owner must replace `RENDER_URL` before Vercel deploy (`sec01.test.ts`).
+- **Dependencies reviewed**: **PASS** — `npm audit` reports **`0 vulnerabilities`**; `@supabase/server`, `razorpay`, and `vercel.json` are removed (`sec12.test.ts`).
+- **Headers configured**: **PASS IN CODE (deploy action required)** — `firebase.json` configures CSP (without Razorpay domains), HSTS, `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`, `Permissions-Policy`, and `noindex` rules; owner must replace `RENDER_URL` in CSP `connect-src` before Firebase deploy (`sec01.test.ts`).
 - **Payment integrity**: **PASS** — Server-enforced ₹149 (`14900` paise), 48h unpaid hold + 30-day review protection (`sec02.test.ts`), atomic last-slot capacity lock + `paid, no slot (capacity full)` handling (`sec03.test.ts`), global unique 12-digit UTR enforcement, amount mismatch gating, confirm/reject idempotency, and audit attribution (`confirmed_by`, `confirmed_at`, `reject_reason`) (`sec06.test.ts`).

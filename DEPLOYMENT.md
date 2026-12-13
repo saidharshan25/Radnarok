@@ -14,8 +14,10 @@
    - **Site URL**: `https://tournament.velomvisuals.com`
    - **Redirect URLs**:
      - `https://tournament.velomvisuals.com/live`
+     - `https://ragnarok-e9fd0.web.app/live`
+     - `https://ragnarok-e9fd0.firebaseapp.com/live`
      - `http://localhost:5173/live`
-   *(Keep **Site URL** and redirect URLs aligned with `VITE_SITE_URL` and `ALLOWED_ORIGINS` = `https://tournament.velomvisuals.com`.)*
+   *(Keep **Site URL** and redirect URLs aligned with `VITE_SITE_URL` and `ALLOWED_ORIGINS`.)*
 
 ## 1B. Custom SMTP (Brevo / Resend) & Magic Link Email Template
 > Supabase's built-in mailer is strictly rate-limited (few emails/hour) and cannot deliver tournament Magic Links to live squads. Always connect custom SMTP before opening `/live`.
@@ -89,20 +91,22 @@
 
 ## 2. Environment Variables
 
-### Frontend (Vercel)
+### Frontend (Firebase Hosting — Baked in at Build Time)
+Because Firebase Hosting serves the compiled `dist/` bundle statically and cannot rewrite `/api/*` externally, set all `VITE_*` variables **before** running `npm run build` and `firebase deploy --only hosting` (in `.env.production` / `.env` or shell environment — never commit `.env` files):
+
 | Variable | Value | Secret? |
 |---|---|---|
 | `VITE_SUPABASE_URL` | `https://<project-ref>.supabase.co` | Public |
 | `VITE_SUPABASE_PUBLISHABLE_KEY` | `<your-supabase-publishable-key>` | Public |
-| `VITE_API_URL` | `https://ragnarok-api.onrender.com` (points directly to Render; leave empty only if using Vercel `/api`) | Public |
+| `VITE_API_URL` | `https://<your-render-service>.onrender.com` (**Required** in production — no trailing slash) | Public |
 | `VITE_SITE_URL` | `https://tournament.velomvisuals.com` | Public |
 
-### Backend (Render Web Service — Recommended, or Vercel Serverless `/api/*`)
+### Backend (Render Web Service)
 | Variable | Value | Secret? |
 |---|---|---|
 | `NODE_ENV` | `production` | Config |
 | `PORT` | `3001` (Render sets automatically) | Config |
-| `ALLOWED_ORIGINS` | `https://tournament.velomvisuals.com` | Config |
+| `ALLOWED_ORIGINS` | `https://tournament.velomvisuals.com,https://ragnarok-e9fd0.web.app,https://ragnarok-e9fd0.firebaseapp.com` | Config |
 | `SUPABASE_URL` | `https://<project-ref>.supabase.co` | Config |
 | `SUPABASE_SERVICE_ROLE_KEY` | `<service-role-key>` | **SECRET** |
 | `REGISTRATION_TOKEN_SECRET` | `<optional-random-hmac-secret>` (falls back to `SUPABASE_SERVICE_ROLE_KEY` if omitted) | **SECRET** |
@@ -110,11 +114,11 @@
 | `UPI_ID` | `<optional-vpa-override>` (defaults to `src/config/event.ts` when unset) | Config |
 
 > Never prefix `SUPABASE_SERVICE_ROLE_KEY` or `REGISTRATION_TOKEN_SECRET` with `VITE_`.
-> Note: `VITE_RAZORPAY_KEY_ID`, `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET`, and `FF_LOOKUP_URL` are no longer used and can be deleted from Render & Vercel.
+> Note: `VITE_RAZORPAY_KEY_ID`, `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET`, and `FF_LOOKUP_URL` are no longer used and can be deleted from Render & local `.env` files.
 
 ---
 
-## 3. Deploying Option B (Frontend on Vercel + Express Backend on Render — Recommended)
+## 3. Deploying Frontend on Firebase Hosting + Express Backend on Render
 You can create the Render backend directly from the repo using [`render.yaml`](./render.yaml) (configured for **Singapore** region, Node runtime, `npm install`, `npx tsx server/index.ts`, and `sync: false` for all environment variables):
 
 1. Deploy Express on Render (Web Service via `render.yaml` Blueprint or manual setup):
@@ -122,41 +126,32 @@ You can create the Render backend directly from the repo using [`render.yaml`](.
    - **Build Command**: `npm install` (`tsx` is in `dependencies`, so `NODE_ENV=production` installs still include it).
    - **Start Command**: `npx tsx server/index.ts`
    - **Prevent Render Sleep (Cold Starts)**: Use Render's paid **Starter** instance during the live registration window, **OR** on the Free tier set up a free uptime monitor (e.g. UptimeRobot) pinging `https://<your-render-service>.onrender.com/api/health` every **5 minutes** (`/api/health` runs only a lightweight primary-key ping and is excluded from all rate limits).
-   - Add the Backend environment variables (`NODE_ENV=production`, `ALLOWED_ORIGINS=https://tournament.velomvisuals.com`, `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `SUPPORT_EMAIL=hello@velomvisuals.com`, optional `REGISTRATION_TOKEN_SECRET`, and optional `UPI_ID`).
-2. Deploy Frontend on Vercel:
-   - Import the repo (`Framework Preset: Vite`, `Build Command: npm run build`, `Output Directory: dist`).
-   - **Replace `RENDER_URL` in [`vercel.json`](./vercel.json)** (both in the `/api/(.*)` rewrite destination AND in the `Content-Security-Policy` `connect-src` header) with your exact Render hostname (for example `ragnarok-api.onrender.com`). Vercel builds (`VERCEL=1`) and builds with `VITE_API_URL` set will **fail loudly** if `RENDER_URL` has not been replaced.
-   - Set `VITE_API_URL=https://<your-render-service>.onrender.com` (no trailing slash) along with the other Frontend environment variables so all frontend requests target your Render API directly.
-   - `vercel.json` excludes `/api` from the SPA fallback (`(?!api|...)`) and sends strict security headers (`Content-Security-Policy`, `Strict-Transport-Security`, `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`, `Permissions-Policy`). If you ever need to diagnose a third-party domain change after deploying, temporarily rename the header key to `Content-Security-Policy-Report-Only` and inspect DevTools Console.
+   - Add the Backend environment variables (`NODE_ENV=production`, `ALLOWED_ORIGINS=https://tournament.velomvisuals.com,https://ragnarok-e9fd0.web.app,https://ragnarok-e9fd0.firebaseapp.com`, `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `SUPPORT_EMAIL=hello@velomvisuals.com`, optional `REGISTRATION_TOKEN_SECRET`, and optional `UPI_ID`).
+2. Deploy Frontend on Firebase Hosting (project `ragnarok-e9fd0` configured in `.firebaserc`):
+   - **Replace `RENDER_URL` in [`firebase.json`](./firebase.json)** (`Content-Security-Policy` `connect-src`) with your exact Render hostname (for example `ragnarok-api.onrender.com`). Builds with `STRICT_DEPLOY_CHECK=1`, `FIREBASE_DEPLOY=1`, or a non-empty `VITE_API_URL` will **fail loudly** if `RENDER_URL` has not been replaced or if `VITE_API_URL`'s origin is missing from CSP `connect-src`.
+   - Set `VITE_API_URL=https://<your-render-service>.onrender.com` (no trailing slash) along with `VITE_SUPABASE_URL`, `VITE_SUPABASE_PUBLISHABLE_KEY`, and `VITE_SITE_URL=https://tournament.velomvisuals.com` in your build environment **before** running `npm run build` (Firebase Hosting serves static files and cannot proxy `/api/*`).
+   - Build and deploy:
+     ```powershell
+     $env:STRICT_DEPLOY_CHECK="1"
+     npm run build
+     firebase deploy --only hosting
+     ```
+   - `firebase.json` rewrites SPA routes to `/index.html`, sends strict security headers (`Content-Security-Policy`, `Strict-Transport-Security`, `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`, `Permissions-Policy`), and sets `X-Robots-Tag: noindex, nofollow` on `/admin`, `/status`, `/payment-pending`, `/403`, `/unauthorized`, `/maintenance`, and `/styleguide`.
    - **Post-deploy manual test**: after deploying, hard-refresh and verify Home (`/`), Register Steps 1–4 + UPI QR + UTR submission (`/register`), Squad Status & Digital Entry Pass PNG download (`/status`), Leaderboard (`/leaderboard`), Live Arena YouTube embed & Captain Vault login (`/live`), Rules (`/rules`), About (`/about`), and Admin (`/admin`).
-
-## 3B. Deploying Option A (All-in-One on Vercel Serverless — Not Recommended)
-> **Not recommended:** rate limits use isolated per-instance memory across cold starts.
-> Prefer Render (`render.yaml`) so `express-rate-limit` counters stay consistent across requests on a single persistent process.
-
-If you only need a temporary preview without Render:
-1. Push the repository to GitHub/GitLab.
-2. Import into Vercel (`Framework Preset: Vite`, `Build Command: npm run build`, `Output Directory: dist`).
-3. Add **both** the Frontend and Backend environment variables above in Vercel → **Project Settings → Environment Variables** (leaving `VITE_API_URL` empty).
-4. Deploy. `vercel.json` routes `/api/*` to `api/index.ts` and SPA routes to `index.html`.
 
 ---
 
-## 4. Subdomain DNS Setup (`tournament.velomvisuals.com`)
-1. In Vercel → **Project Settings → Domains**, add `tournament.velomvisuals.com`.
-2. In your DNS provider for `velomvisuals.com` (Cloudflare / Namecheap / GoDaddy):
-   - Add a `CNAME` record:
-     - **Type**: `CNAME`
-     - **Name / Host**: `tournament`
-     - **Target / Value**: `cname.vercel-dns.com`
-     - **Proxy status** (if Cloudflare): DNS Only (grey cloud) during SSL provisioning, or Full (strict) once issued.
-3. Wait for Vercel to issue the SSL certificate (usually 1–5 minutes).
+## 4. Custom Domain DNS Setup (`tournament.velomvisuals.com` on Firebase Hosting)
+1. Open **Firebase Console → Hosting (`ragnarok-e9fd0`) → Add custom domain**, and enter `tournament.velomvisuals.com`.
+2. In your DNS provider for `velomvisuals.com` (Cloudflare / Namecheap / GoDaddy), add the **TXT** verification record (if requested) and the **A** record(s) (or CNAME if Firebase specifies one) shown by the Firebase Hosting setup wizard on host `tournament`.
+   - If using Cloudflare during SSL provisioning, keep the proxy status **DNS Only** (grey cloud) until Firebase finishes minting the TLS certificate.
+3. Wait for Firebase Hosting to verify DNS and issue the SSL certificate.
 
 ---
 
 ## 5. Direct UPI QR Setup & Admin Verification
-1. Set your live `UPI_ID` and `UPI_PAYEE_NAME` (`"Velom Visuals"`) in [`src/config/event.ts`](./src/config/event.ts). Never add a bank account number anywhere on the site.
-   - `vite build` with `VERCEL=1` or `STRICT_DEPLOY_CHECK=1` fails loudly if `UPI_ID` is still `"YOUR-UPI-ID@bank"` or does not match `name@handle`. In the browser, an invalid `UPI_ID` hides the Pay button, QR, and UTR form behind a support-contact notice.
+1. Set your live `UPI_ID` and `UPI_PAYEE_NAME` (`"Sai Dharshan"`) in [`src/config/event.ts`](./src/config/event.ts). Never add a bank account number anywhere on the site.
+   - `vite build` with `STRICT_DEPLOY_CHECK=1`, `FIREBASE_DEPLOY=1`, or `VITE_API_URL` set fails loudly if `UPI_ID` is invalid, or if `RENDER_URL` remains in `firebase.json`. In the browser, an invalid `UPI_ID` hides the Pay button, QR, and UTR form behind a support-contact notice.
 2. *(Optional)* Place a static fallback QR image at `public/images/upi-qr.png` if you want a printable/merchant QR shown alongside the browser-generated dynamic QR.
 3. **Apply DB schema updates**: Run `supabase/migrations/009_upi_qr_payments.sql` (or updated `supabase/setup.sql`) in Supabase SQL Editor.
 4. **How verification works**:

@@ -6,14 +6,14 @@
 
 ```mermaid
 flowchart LR
-  User["Visitor / Captain / Admin Browser"] -->|"Static SPA + client QR gen (React 19 + Vite)"| Vercel["Vercel Frontend (tournament.velomvisuals.com)"]
+  User["Visitor / Captain / Admin Browser"] -->|"Static SPA + client QR gen (React 19 + Vite)"| Firebase["Firebase Hosting (tournament.velomvisuals.com / ragnarok-e9fd0.web.app)"]
   User -->|"HTTPS API calls via VITE_API_URL (JSON)"| Render["Render Express Server (server/index.ts -> server/app.ts)"]
   User -->|"Auth (signInWithPassword / signInWithOtp) & Read Views / Realtime"| SupaAuth["Supabase Project (Auth, PostgREST, Realtime)"]
   User -.->|"Direct UPI App Transfer (upi://pay)"| UpiApp["User's UPI App -> Velom Visuals UPI ID"]
   Render -->|"Service Role Client (SUPABASE_SERVICE_ROLE_KEY)"| SupaDB["Supabase Postgres (+ unused private player-proofs bucket)"]
 ```
 
-- **Frontend Hosting**: Vite + React SPA (`src/main.tsx`, `src/App.tsx`), deployed to Vercel (`vercel.json`) with security headers (`Content-Security-Policy`, `Strict-Transport-Security`, `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`, `Permissions-Policy`) and an `/api/(.*)` safety-net rewrite (containing placeholder `https://RENDER_URL/api/$1`, guarded by Vite build checks on `VERCEL=1` / `VITE_API_URL` and production startup checks in `server/app.ts`). Legacy `firebase.json` / `.firebaserc` have been removed.
+- **Frontend Hosting**: Vite + React SPA (`src/main.tsx`, `src/App.tsx`), deployed to Firebase Hosting (`firebase.json`, `.firebaserc`) with security headers (`Content-Security-Policy`, `Strict-Transport-Security`, `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`, `Permissions-Policy`), `X-Robots-Tag: noindex, nofollow` on admin/utility routes, and an SPA rewrite (`** -> /index.html`). All `/api/*` requests call the Render Express server directly via `VITE_API_URL`, and `firebase.json` CSP `connect-src` keeps `https://RENDER_URL` guarded by Vite build checks (`STRICT_DEPLOY_CHECK=1` / `FIREBASE_DEPLOY=1` / `VITE_API_URL`) and Render production startup checks (`checkFirebasePlaceholder` in `server/app.ts`). `vercel.json` has been removed.
 - **API Server**: Express 4 (`server/app.ts`) running via `tsx server/index.ts` on Render (Singapore region configured in `render.yaml`), plus serverless wrapper `api/index.ts`.
 - **Database, Auth & Storage**: Supabase Postgres (RLS enabled across all tables), Supabase Auth (JWT `app_metadata.role` and `app_metadata.squad_id`), Supabase Realtime (`announcements`, `matches`, `squads`), and legacy private Storage bucket `player-proofs` (kept private and unused).
 

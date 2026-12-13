@@ -5,20 +5,29 @@ import os from 'node:os';
 import path from 'node:path';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
-import { checkUpiPlaceholder, checkVercelPlaceholder } from '../app.js';
+import { checkFirebasePlaceholder, checkUpiPlaceholder, createApp } from '../app.js';
 import { buildUpiLink, isValidUpiId, sanitizeUpiRemark } from '../../src/lib/upi.js';
 
 const execFileAsync = promisify(execFile);
 
-test('SEC-01 & SEC-09: vercel.json configures security headers, CSP, valid backend host, and safe SPA fallback', () => {
-  const vercelRaw = fs.readFileSync(path.resolve(process.cwd(), 'vercel.json'), 'utf8');
-  const vercel = JSON.parse(vercelRaw) as {
-    headers?: Array<{ source: string; headers: Array<{ key: string; value: string }> }>;
-    rewrites?: Array<{ source: string; destination: string }>;
+test('SEC-01 & SEC-09: firebase.json configures security headers, CSP, RENDER_URL placeholder, noindex rules, and SPA rewrite without /api proxy', () => {
+  const firebaseRaw = fs.readFileSync(path.resolve(process.cwd(), 'firebase.json'), 'utf8');
+  assert.equal(firebaseRaw.includes('/api/'), false, 'firebase.json must not contain an /api rewrite');
+
+  const firebase = JSON.parse(firebaseRaw) as {
+    hosting?: {
+      public?: string;
+      headers?: Array<{ source: string; headers: Array<{ key: string; value: string }> }>;
+      rewrites?: Array<{ source: string; destination: string }>;
+    };
   };
 
-  assert.ok(Array.isArray(vercel.headers) && vercel.headers.length > 0);
-  const headerMap = new Map(vercel.headers[0].headers.map((h) => [h.key, h.value]));
+  assert.equal(firebase.hosting?.public, 'dist');
+  const headerRules = firebase.hosting?.headers ?? [];
+  assert.ok(headerRules.length > 0);
+  const globalRule = headerRules.find((r) => r.source === '**');
+  assert.ok(globalRule, 'Missing global ** security header rule');
+  const headerMap = new Map(globalRule.headers.map((h) => [h.key, h.value]));
 
   for (const key of [
     'Content-Security-Policy',
@@ -40,34 +49,59 @@ test('SEC-01 & SEC-09: vercel.json configures security headers, CSP, valid backe
   assert.ok(csp.includes('https://fonts.gstatic.com'));
   assert.ok(csp.includes('https://www.youtube.com'));
   assert.ok(csp.includes('https://www.youtube-nocookie.com'));
-  assert.equal(csp.includes('RENDER_URL'), false, 'RENDER_URL placeholder must be replaced');
-  assert.ok(csp.includes('https://tournament.velomvisuals.com'));
+  assert.ok(csp.includes('https://RENDER_URL'));
 
-  assert.ok(Array.isArray(vercel.rewrites) && vercel.rewrites.length >= 2);
-  assert.equal(vercel.rewrites[0].source, '/api/(.*)');
-  assert.equal(vercel.rewrites[0].destination, 'https://tournament.velomvisuals.com/api/$1');
-  assert.ok(vercel.rewrites[1].source.includes('(?!api|'));
+  for (const privRoute of [
+    '/admin',
+    '/status',
+    '/payment-pending',
+    '/403',
+    '/unauthorized',
+    '/maintenance',
+    '/styleguide',
+  ]) {
+    const rule = headerRules.find((r) => r.source === privRoute);
+    assert.ok(rule, `Missing noindex header rule for ${privRoute}`);
+    assert.equal(
+      rule.headers.some((h) => h.key === 'X-Robots-Tag' && h.value.includes('noindex')),
+      true,
+      `Expected X-Robots-Tag noindex on ${privRoute}`
+    );
+  }
+
+  assert.deepEqual(firebase.hosting?.rewrites, [{ source: '**', destination: '/index.html' }]);
 });
 
-test('SEC-09: checkVercelPlaceholder passes on repo vercel.json and flags RENDER_URL in temp fixture', () => {
-  const realCheck = checkVercelPlaceholder(process.cwd());
-  assert.equal(realCheck.ok, true, realCheck.message);
+test('SEC-09: checkFirebasePlaceholder flags RENDER_URL on repo firebase.json and passes once replaced', () => {
+  const realCheck = checkFirebasePlaceholder(process.cwd());
+  assert.equal(realCheck.ok, false);
+  assert.ok(realCheck.message?.includes('RENDER_URL'));
 
-  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ragnarok-vercel-'));
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ragnarok-firebase-'));
   try {
     fs.writeFileSync(
-      path.join(tmpDir, 'vercel.json'),
-      JSON.stringify({ rewrites: [{ source: '/api/(.*)', destination: 'https://RENDER_URL/api/$1' }] })
+      path.join(tmpDir, 'firebase.json'),
+      JSON.stringify({
+        hosting: {
+          public: 'dist',
+          headers: [{ source: '**', headers: [{ key: 'Content-Security-Policy', value: "connect-src 'self' https://RENDER_URL" }] }],
+        },
+      })
     );
-    const placeholderCheck = checkVercelPlaceholder(tmpDir);
+    const placeholderCheck = checkFirebasePlaceholder(tmpDir);
     assert.equal(placeholderCheck.ok, false);
     assert.ok(placeholderCheck.message?.includes('RENDER_URL'));
 
     fs.writeFileSync(
-      path.join(tmpDir, 'vercel.json'),
-      JSON.stringify({ rewrites: [{ source: '/api/(.*)', destination: 'https://ragnarok-api.onrender.com/api/$1' }] })
+      path.join(tmpDir, 'firebase.json'),
+      JSON.stringify({
+        hosting: {
+          public: 'dist',
+          headers: [{ source: '**', headers: [{ key: 'Content-Security-Policy', value: "connect-src 'self' https://ragnarok-api.onrender.com" }] }],
+        },
+      })
     );
-    const cleanCheck = checkVercelPlaceholder(tmpDir);
+    const cleanCheck = checkFirebasePlaceholder(tmpDir);
     assert.equal(cleanCheck.ok, true);
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });
@@ -163,7 +197,11 @@ test('SEC-09: vite build fails loudly on STRICT_DEPLOY_CHECK=1 UPI_ID=YOUR-UPI-I
     },
     (err: { stderr?: string; message?: string }) => {
       const output = `${err.stderr ?? ''}\n${err.message ?? ''}`;
-      return output.includes('UPI_ID') && output.includes('DEPLOY CONFIG ERROR');
+      return (
+        output.includes('RENDER_URL') &&
+        output.includes('UPI_ID') &&
+        output.includes('DEPLOY CONFIG ERROR')
+      );
     }
   );
 });
@@ -189,4 +227,47 @@ test('SEC-09: production startup stops with non-zero exit when UPI_ID is placeho
     env: { ...process.env, NODE_ENV: 'production', UPI_ID: 'velomvisuals@okaxis' },
   });
   assert.ok(okRes);
+});
+
+test('SEC-09: production CORS allows tournament.velomvisuals.com and Firebase Hosting origins while blocking unknown origins', async () => {
+  const prevNodeEnv = process.env.NODE_ENV;
+  const prevAllowedOrigins = process.env.ALLOWED_ORIGINS;
+  process.env.NODE_ENV = 'production';
+  process.env.ALLOWED_ORIGINS = '';
+
+  const app = createApp({ supabaseClient: null });
+  const server = app.listen(0);
+  const address = server.address();
+  const port = typeof address === 'object' && address ? address.port : 0;
+
+  try {
+    for (const origin of [
+      'https://tournament.velomvisuals.com',
+      'https://ragnarok-e9fd0.web.app',
+      'https://ragnarok-e9fd0.firebaseapp.com',
+    ]) {
+      const res = await fetch(`http://127.0.0.1:${port}/api/health?ping=1`, {
+        headers: { Origin: origin },
+      });
+      assert.equal(res.status, 200, `Expected 200 for allowed origin ${origin}`);
+      assert.equal(res.headers.get('access-control-allow-origin'), origin);
+    }
+
+    const blocked = await fetch(`http://127.0.0.1:${port}/api/health?ping=1`, {
+      headers: { Origin: 'https://evil.example.com' },
+    });
+    assert.equal(blocked.status, 403);
+  } finally {
+    server.close();
+    if (prevNodeEnv !== undefined) {
+      process.env.NODE_ENV = prevNodeEnv;
+    } else {
+      delete process.env.NODE_ENV;
+    }
+    if (prevAllowedOrigins !== undefined) {
+      process.env.ALLOWED_ORIGINS = prevAllowedOrigins;
+    } else {
+      delete process.env.ALLOWED_ORIGINS;
+    }
+  }
 });

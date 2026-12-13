@@ -18,6 +18,10 @@ const NO_SLOT_ORPHAN_REASON = 'paid, no slot (capacity full)';
 const REGISTRATION_DEADLINE_ISO = '2026-12-18T23:59:00+05:30';
 const CODE_ALPHABET = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ';
 const PRODUCTION_DOMAIN = 'https://tournament.velomvisuals.com';
+const FIREBASE_DOMAINS = [
+  'https://ragnarok-e9fd0.web.app',
+  'https://ragnarok-e9fd0.firebaseapp.com',
+];
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const SQUAD_STATUS_SET = new Set(['pending_payment', 'confirmed', 'cancelled', 'disqualified']);
 const MATCH_STATUS_SET = new Set(['scheduled', 'live', 'completed']);
@@ -1042,20 +1046,20 @@ async function confirmSquadAndPayment(
   };
 }
 
-export function checkVercelPlaceholder(rootDir = process.cwd()): {
+export function checkFirebasePlaceholder(rootDir = process.cwd()): {
   ok: boolean;
   message?: string;
 } {
-  const vercelPath = path.resolve(rootDir, 'vercel.json');
-  if (!fs.existsSync(vercelPath)) {
+  const firebasePath = path.resolve(rootDir, 'firebase.json');
+  if (!fs.existsSync(firebasePath)) {
     return { ok: true };
   }
-  const raw = fs.readFileSync(vercelPath, 'utf8');
+  const raw = fs.readFileSync(firebasePath, 'utf8');
   if (raw.includes('RENDER_URL')) {
     return {
       ok: false,
       message:
-        '[DEPLOY CONFIG ERROR] vercel.json still contains placeholder RENDER_URL. Replace every RENDER_URL (rewrite destination + CSP connect-src) with your Render domain before deploying.',
+        '[DEPLOY CONFIG ERROR] firebase.json still contains placeholder RENDER_URL. Replace RENDER_URL in firebase.json CSP connect-src with your Render domain before deploying.',
     };
   }
   return { ok: true };
@@ -1094,7 +1098,7 @@ export interface CreateAppDeps {
 export function createApp(deps?: CreateAppDeps) {
   const app = express();
   if (process.env.NODE_ENV === 'production') {
-    const check = checkVercelPlaceholder();
+    const check = checkFirebasePlaceholder();
     if (!check.ok && check.message) {
       console.error(check.message);
     }
@@ -1122,12 +1126,18 @@ export function createApp(deps?: CreateAppDeps) {
 
   const allowedOrigins = new Set<string>(
     process.env.NODE_ENV === 'production'
-      ? [PRODUCTION_DOMAIN, ...configuredOrigins.filter((o) => !o.includes('localhost'))]
+      ? [
+          PRODUCTION_DOMAIN,
+          ...FIREBASE_DOMAINS,
+          ...configuredOrigins.filter((o) => !o.includes('localhost')),
+        ]
       : [
           'http://localhost:5173',
           'http://127.0.0.1:5173',
           'http://localhost:4173',
           'http://127.0.0.1:4173',
+          PRODUCTION_DOMAIN,
+          ...FIREBASE_DOMAINS,
           ...configuredOrigins,
         ]
   );

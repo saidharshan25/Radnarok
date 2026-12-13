@@ -6,24 +6,26 @@ import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
 import { isValidUpiId } from './src/lib/upi';
 
-function verifyVercelConfigPlugin() {
+function verifyFirebaseConfigPlugin() {
   return {
-    name: 'verify-vercel-config',
+    name: 'verify-firebase-config',
     configResolved(config: { command: string }) {
       if (config.command !== 'build') return;
       const apiUrl = (process.env.VITE_API_URL ?? '').trim().replace(/\/+$/, '');
       const strictEnv =
-        process.env.VERCEL === '1' || process.env.STRICT_DEPLOY_CHECK === '1';
+        process.env.STRICT_DEPLOY_CHECK === '1' ||
+        process.env.FIREBASE_DEPLOY === '1' ||
+        process.env.VERCEL === '1';
       const strictDeploy = strictEnv || Boolean(apiUrl);
 
       const errors: string[] = [];
 
-      const vercelPath = path.resolve(process.cwd(), 'vercel.json');
-      if (fs.existsSync(vercelPath)) {
-        const raw = fs.readFileSync(vercelPath, 'utf8');
+      const firebasePath = path.resolve(process.cwd(), 'firebase.json');
+      if (fs.existsSync(firebasePath)) {
+        const raw = fs.readFileSync(firebasePath, 'utf8');
         if (raw.includes('RENDER_URL')) {
           const msg =
-            '[DEPLOY CONFIG ERROR] vercel.json still contains placeholder RENDER_URL. Replace every RENDER_URL in vercel.json (rewrites and CSP connect-src) with your Render service domain before deploying.';
+            '[DEPLOY CONFIG ERROR] firebase.json still contains placeholder RENDER_URL. Replace RENDER_URL in firebase.json CSP connect-src with your Render service domain before deploying.';
           if (strictDeploy) {
             errors.push(msg);
           } else {
@@ -40,7 +42,7 @@ function verifyVercelConfigPlugin() {
           }
           if (!raw.includes(origin)) {
             errors.push(
-              `[DEPLOY CONFIG ERROR] vercel.json CSP connect-src does not allow VITE_API_URL origin "${origin}".`
+              `[DEPLOY CONFIG ERROR] firebase.json CSP connect-src does not allow VITE_API_URL origin "${origin}".`
             );
           }
         }
@@ -72,7 +74,7 @@ function verifyVercelConfigPlugin() {
 }
 
 export default defineConfig({
-  plugins: [react(), tailwindcss(), verifyVercelConfigPlugin()],
+  plugins: [react(), tailwindcss(), verifyFirebaseConfigPlugin()],
   server: {
     port: 5173,
     watch: {
