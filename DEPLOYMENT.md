@@ -154,6 +154,7 @@ If you only need a temporary preview without Render:
 
 ## 5. Direct UPI QR Setup & Admin Verification
 1. Set your live `UPI_ID` and `UPI_PAYEE_NAME` (`"Velom Visuals"`) in [`src/config/event.ts`](./src/config/event.ts). Never add a bank account number anywhere on the site.
+   - `vite build` with `VERCEL=1` or `STRICT_DEPLOY_CHECK=1` fails loudly if `UPI_ID` is still `"YOUR-UPI-ID@bank"` or does not match `name@handle`. In the browser, an invalid `UPI_ID` hides the Pay button, QR, and UTR form behind a support-contact notice.
 2. *(Optional)* Place a static fallback QR image at `public/images/upi-qr.png` if you want a printable/merchant QR shown alongside the browser-generated dynamic QR.
 3. **Apply DB schema updates**: Run `supabase/migrations/009_upi_qr_payments.sql` (or updated `supabase/setup.sql`) in Supabase SQL Editor.
 4. **How verification works**:
@@ -183,3 +184,17 @@ If you only need a temporary preview without Render:
 - [ ] **Captain Room Vault (`/live`)**: Create a fixture in `/admin` with a Room ID/Password for two confirmed squads; sign in on `/live` as one of those captains (Magic Link) and verify ONLY their match credentials appear; confirm an unauthenticated `curl` to `public_match_schedule` never includes `room_id` or `room_password`.
 - [ ] **Admin flow (`/admin`)**: Test non-admin redirect to `/`, login as admin, view overview chart, filter/search squads, update status & notes, export Squads & Players CSV, publish/edit an announcement, and enter a match winner to confirm `/leaderboard` updates live.
 - [ ] **Mobile & Lighthouse**: Open `https://ragnarok.velomvisuals.com` on a real phone (via Instagram/WhatsApp link preview test too) and run Chrome Lighthouse Mobile (target 90+ Performance, Accessibility, Best Practices, SEO).
+
+### Optional Real-Supabase Staging E2E Script (`scripts/e2e-real.mjs`)
+To verify the full registration, UTR submission, duplicate-UTR rejection, admin confirmation, admin rejection + resubmission, and cleanup flows against a **staging / non-production Supabase project** using a **TEST admin account**:
+
+```powershell
+$env:E2E_CONFIRM_TEST_PROJECT="1"
+$env:E2E_API_URL="http://127.0.0.1:3001"
+$env:E2E_ADMIN_EMAIL="test-admin@example.com"
+$env:E2E_ADMIN_PASSWORD="<test-admin-password>"
+node scripts/e2e-real.mjs
+```
+
+- All synthetic squads created by the script are marked `is_test = true`, then deleted (`orphan_payments`, `payments`, `players`, `squads`, and provisioned test Auth users) in a `finally` cleanup block.
+- **Never run `scripts/e2e-real.mjs` against production (`ragnarok.velomvisuals.com` or your live event database).**

@@ -9,6 +9,7 @@ import helmet from 'helmet';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { issueRegistrationToken, verifyRegistrationToken } from './lib/registrationToken.js';
 import { getSupabaseServiceClient } from './lib/supabase.js';
+import { isValidUpiId } from '../src/lib/upi.js';
 
 const ENTRY_FEE_PAISE = 14900; // ₹149 server-enforced
 const ENTRY_FEE_RUPEES = 149;
@@ -1060,6 +1061,26 @@ export function checkVercelPlaceholder(rootDir = process.cwd()): {
   return { ok: true };
 }
 
+export function checkUpiPlaceholder(rootDir = process.cwd()): {
+  ok: boolean;
+  message?: string;
+} {
+  const eventPath = path.resolve(rootDir, 'src', 'config', 'event.ts');
+  if (!fs.existsSync(eventPath)) {
+    return { ok: true };
+  }
+  const raw = fs.readFileSync(eventPath, 'utf8');
+  const match = raw.match(/export\s+const\s+UPI_ID\s*=\s*['"]([^'"]*)['"]/);
+  const upiId = match?.[1] ?? '';
+  if (!isValidUpiId(upiId)) {
+    return {
+      ok: false,
+      message: `[DEPLOY CONFIG ERROR] UPI_ID in src/config/event.ts is invalid or still placeholder ("${upiId}"). Set UPI_ID to a valid name@handle UPI VPA before deploying.`,
+    };
+  }
+  return { ok: true };
+}
+
 export interface CreateAppDeps {
   supabaseClient?: SupabaseClient | null;
 }
@@ -1070,6 +1091,10 @@ export function createApp(deps?: CreateAppDeps) {
     const check = checkVercelPlaceholder();
     if (!check.ok && check.message) {
       console.error(check.message);
+    }
+    const upiCheck = checkUpiPlaceholder();
+    if (!upiCheck.ok && upiCheck.message) {
+      console.error(upiCheck.message);
     }
   }
   const resolveSupabase = (): SupabaseClient | null =>
@@ -1947,7 +1972,7 @@ export function createApp(deps?: CreateAppDeps) {
       const { data: squad, error } = await supabase
         .from('squads')
         .select(
-          'id, squad_code, squad_name, captain_name, status, manual_payment_status, admin_notes, created_at'
+          'id, squad_code, squad_name, captain_name, status, manual_payment_status, manual_payment_claimed_at, admin_notes, expires_at, created_at'
         )
         .eq('squad_code', normalizedCode)
         .eq('captain_phone', normalizedPhone)
@@ -1956,7 +1981,9 @@ export function createApp(deps?: CreateAppDeps) {
       if (error) throw error;
       if (!squad) {
         res.status(404).json({
-          error: 'No squad matched that Squad Code and Captain Phone combination.',
+          error:
+            'No squad matched that Squad Code and Captain Phone. If your 48-hour unpaid hold expired, please register your squad again.',
+          expiredOrMissing: true,
         });
         return;
       }
@@ -1967,27 +1994,44 @@ export function createApp(deps?: CreateAppDeps) {
         .eq('squad_id', squad.id)
         .order('role', { ascending: true });
 
+      const { data: paymentRows } = await supabase
+        .from('payments')
+        .select('status, reject_reason')
+        .eq('squad_id', squad.id)
+        .order('created_at', { ascending: false });
+
+      const typedPayments = (paymentRows ?? []) as Array<{
+        status?: string | null;
+        reject_reason?: string | null;
+      }>;
+      const hasProtectedPayment = typedPayments.some(
+        (p) => p.status === 'submitted' || p.status === 'paid' || p.status === 'captured'
+      );
+      const expiresMs = squad.expires_at ? new Date(squad.expires_at).getTime() : 0;
+      const holdExpired =
+        squad.status === 'pending_payment' &&
+        !hasProtectedPayment &&
+        !squad.manual_payment_claimed_at &&
+        (squad.manual_payment_status ?? 'none') !== 'under_review' &&
+        expiresMs > 0 &&
+        expiresMs < Date.now();
+
       let rejectReason: string | null = null;
-      if ((squad.manual_payment_status ?? 'none') === 'rejected') {
-        const { data: rejectedPay } = await supabase
-          .from('payments')
-          .select('reject_reason')
-          .eq('squad_id', squad.id)
-          .eq('status', 'rejected')
-          .order('created_at', { ascending: false })
-          .limit(1)
-          .maybeSingle();
+      if (!holdExpired && (squad.manual_payment_status ?? 'none') === 'rejected') {
+        const rejectedPay = typedPayments.find((p) => p.status === 'rejected');
         rejectReason =
-          (rejectedPay as { reject_reason?: string | null } | null)?.reject_reason ??
+          rejectedPay?.reject_reason ??
           (squad as { admin_notes?: string | null }).admin_notes ??
           null;
       }
 
       const registrationToken =
-        squad.status === 'pending_payment' ? issueRegistrationToken(squad.id) : null;
+        squad.status === 'pending_payment' && !holdExpired
+          ? issueRegistrationToken(squad.id)
+          : null;
 
       res.json({
-        ...(squad.status === 'pending_payment' && registrationToken
+        ...(squad.status === 'pending_payment' && !holdExpired && registrationToken
           ? { squadId: squad.id, registrationToken }
           : {}),
         squadCode: squad.squad_code,
@@ -1995,6 +2039,7 @@ export function createApp(deps?: CreateAppDeps) {
         captainName: squad.captain_name,
         status: squad.status,
         manualPaymentStatus: squad.manual_payment_status ?? 'none',
+        holdExpired,
         rejectReason,
         createdAt: squad.created_at,
         players: (players ?? []).map((p) => ({

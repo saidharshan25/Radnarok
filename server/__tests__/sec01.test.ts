@@ -5,7 +5,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
-import { checkVercelPlaceholder } from '../app.js';
+import { checkUpiPlaceholder, checkVercelPlaceholder } from '../app.js';
+import { isValidUpiId } from '../../src/lib/upi.js';
 
 const execFileAsync = promisify(execFile);
 
@@ -65,17 +66,51 @@ test('SEC-09: checkVercelPlaceholder flags RENDER_URL and passes once replaced',
   }
 });
 
-test('SEC-09: vite build fails loudly when VERCEL=1 and vercel.json still contains RENDER_URL', async () => {
+test('SEC-09: isValidUpiId & checkUpiPlaceholder reject placeholder/malformed UPI IDs and accept valid name@handle VPAs', () => {
+  assert.equal(isValidUpiId('YOUR-UPI-ID@bank'), false);
+  assert.equal(isValidUpiId('invalid-without-at'), false);
+  assert.equal(isValidUpiId('a@b'), false);
+  assert.equal(isValidUpiId('velom.visuals@okicici'), true);
+  assert.equal(isValidUpiId('9952995466@ybl'), true);
+
+  const realUpiCheck = checkUpiPlaceholder(process.cwd());
+  assert.equal(realUpiCheck.ok, false);
+  assert.ok(realUpiCheck.message?.includes('UPI_ID'));
+
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ragnarok-upi-'));
+  try {
+    fs.mkdirSync(path.join(tmpDir, 'src', 'config'), { recursive: true });
+    fs.writeFileSync(
+      path.join(tmpDir, 'src', 'config', 'event.ts'),
+      "export const UPI_ID = 'velomvisuals@okaxis';\n"
+    );
+    assert.equal(checkUpiPlaceholder(tmpDir).ok, true);
+
+    fs.writeFileSync(
+      path.join(tmpDir, 'src', 'config', 'event.ts'),
+      "export const UPI_ID = 'not-a-upi-id';\n"
+    );
+    assert.equal(checkUpiPlaceholder(tmpDir).ok, false);
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test('SEC-09: vite build fails loudly on STRICT_DEPLOY_CHECK=1 / VERCEL=1 while RENDER_URL or UPI_ID placeholder remains', async () => {
   await assert.rejects(
     async () => {
       await execFileAsync(process.execPath, ['node_modules/vite/bin/vite.js', 'build'], {
         cwd: process.cwd(),
-        env: { ...process.env, VERCEL: '1' },
+        env: { ...process.env, STRICT_DEPLOY_CHECK: '1' },
       });
     },
     (err: { stderr?: string; message?: string }) => {
       const output = `${err.stderr ?? ''}\n${err.message ?? ''}`;
-      return output.includes('RENDER_URL') && output.includes('DEPLOY CONFIG ERROR');
+      return (
+        output.includes('RENDER_URL') &&
+        output.includes('UPI_ID') &&
+        output.includes('DEPLOY CONFIG ERROR')
+      );
     }
   );
 });

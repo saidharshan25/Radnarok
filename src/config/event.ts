@@ -3,10 +3,14 @@
  * Central Event Configuration (single place to edit all facts & placeholders).
  */
 
+import { isValidUpiId } from '../lib/upi';
+
 export const REGISTRATION_DEADLINE = '2026-12-18T23:59:00+05:30';
 export const UPI_ID = 'YOUR-UPI-ID@bank';
 export const UPI_PAYEE_NAME = 'Velom Visuals';
 export const ENTRY_FEE = 149;
+
+export { isValidUpiId };
 
 export function buildUpiLink(squadCode: string): string {
   const params = new URLSearchParams({

@@ -32,6 +32,7 @@ interface LookupResult {
   captainName: string;
   status: 'pending_payment' | 'confirmed' | 'cancelled' | 'disqualified';
   manualPaymentStatus?: 'none' | 'under_review' | 'rejected' | 'confirmed';
+  holdExpired?: boolean;
   rejectReason?: string | null;
   createdAt: string;
   players: ConfirmedPlayer[];
@@ -229,10 +230,19 @@ export function StatusPage() {
             <div
               role="alert"
               aria-atomic="true"
-              className="mt-4 flex items-start gap-3 rounded-xl border border-red-500/25 bg-red-500/10 p-4 text-sm text-red-200"
+              className="mt-4 space-y-3 rounded-xl border border-red-500/25 bg-red-500/10 p-4 text-sm text-red-200"
             >
-              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-red-400" />
-              <span>{error}</span>
+              <div className="flex items-start gap-3">
+                <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-red-400" />
+                <span>{error}</span>
+              </div>
+              {error.toLowerCase().includes('register') && (
+                <div>
+                  <NeonButton to="/register" variant="secondary" size="sm">
+                    Register squad again
+                  </NeonButton>
+                </div>
+              )}
             </div>
           )}
 
@@ -272,33 +282,46 @@ export function StatusPage() {
 
                 <Badge
                   variant={
-                    result.status === 'pending_payment' &&
-                    result.manualPaymentStatus === 'rejected'
+                    result.holdExpired ||
+                    (result.status === 'pending_payment' &&
+                      result.manualPaymentStatus === 'rejected')
                       ? 'orange'
                       : meta.badgeVariant
                   }
                   className="px-3 py-1.5"
                 >
                   <StatusIcon className="h-3.5 w-3.5" />
-                  {result.status === 'pending_payment' &&
-                  result.manualPaymentStatus === 'under_review'
-                    ? 'Payment under review'
+                  {result.holdExpired
+                    ? 'Hold expired'
                     : result.status === 'pending_payment' &&
-                        result.manualPaymentStatus === 'rejected'
-                      ? 'Payment rejected'
-                      : meta.label}
+                        result.manualPaymentStatus === 'under_review'
+                      ? 'Payment under review'
+                      : result.status === 'pending_payment' &&
+                          result.manualPaymentStatus === 'rejected'
+                        ? 'Payment rejected'
+                        : meta.label}
                 </Badge>
               </div>
 
               <p className="text-sm leading-relaxed text-zinc-300">
-                {result.status === 'pending_payment' &&
-                result.manualPaymentStatus === 'under_review'
-                  ? 'Confirmation can take a few hours. You will see your entry pass on the status page once confirmed.'
+                {result.holdExpired
+                  ? 'Your 48-hour unpaid hold has expired and your temporary slot reservation was released. Please register your squad again.'
                   : result.status === 'pending_payment' &&
-                      result.manualPaymentStatus === 'rejected'
-                    ? 'Your previous payment transaction ID could not be verified. Check the reason below and submit a corrected 12-digit UTR.'
-                    : meta.message}
+                      result.manualPaymentStatus === 'under_review'
+                    ? 'Confirmation can take a few hours. You will see your entry pass on the status page once confirmed.'
+                    : result.status === 'pending_payment' &&
+                        result.manualPaymentStatus === 'rejected'
+                      ? 'Your previous payment transaction ID could not be verified. Review the reason below and submit a corrected 12-digit UTR.'
+                      : meta.message}
               </p>
+
+              {result.holdExpired && (
+                <div>
+                  <NeonButton to="/register" variant="primary" size="md">
+                    Register squad again
+                  </NeonButton>
+                </div>
+              )}
 
               <div className="grid gap-2.5 sm:grid-cols-2">
                 {result.players.map((p, idx) => (
@@ -320,6 +343,7 @@ export function StatusPage() {
               </div>
 
               {result.status === 'pending_payment' &&
+                !result.holdExpired &&
                 result.manualPaymentStatus !== 'under_review' &&
                 result.squadId &&
                 result.registrationToken && (

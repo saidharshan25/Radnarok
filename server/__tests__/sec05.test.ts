@@ -230,6 +230,17 @@ test('SEC-05: verify-players & register enforce mobile rules, active-squad dupli
         manual_payment_claimed_at: null,
         manual_payment_status: 'none',
       },
+      {
+        id: 'sq-expired',
+        squad_code: 'RGN-EXP01',
+        squad_name: 'Expired Hold Squad',
+        captain_phone: '9000000099',
+        captain_email: 'expired@example.com',
+        status: 'pending_payment',
+        expires_at: past,
+        manual_payment_claimed_at: null,
+        manual_payment_status: 'none',
+      },
     ],
     players: [
       { id: 'p-conf-1', squad_id: 'sq-confirmed', player_name: 'Conf One', player_phone: '9876543210', player_email: 'c1@example.com', role: 'player' },
@@ -462,6 +473,46 @@ test('SEC-05: verify-players & register enforce mobile rules, active-squad dupli
     assert.equal(lookupPendingText.includes('secret-payer-upi@okaxis'), false);
     assert.equal(lookupPendingText.includes('9777777777'), false);
     assert.equal(lookupPendingText.includes('97XXXXXX77'), true);
+
+    // Cleanup already removed sq-expired -> 404 expiredOrMissing prompts re-registration
+    const lookupExpiredDeleted = await fetch(`${base}/api/status/lookup`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ squadCode: 'RGN-EXP01', phone: '9000000099' }),
+    });
+    assert.equal(lookupExpiredDeleted.status, 404);
+    const lookupDeletedJson = (await lookupExpiredDeleted.json()) as {
+      error: string;
+      expiredOrMissing?: boolean;
+    };
+    assert.equal(lookupDeletedJson.expiredOrMissing, true);
+    assert.ok(lookupDeletedJson.error.toLowerCase().includes('register'));
+
+    // Unpaid expired row still present before cleanup -> 200 holdExpired: true without token
+    mock.tables.squads.push({
+      id: 'sq-expired-2',
+      squad_code: 'RGN-EXP02',
+      squad_name: 'Expired Still In DB',
+      captain_name: 'Cap Exp',
+      captain_phone: '9000000098',
+      captain_email: 'exp2@example.com',
+      status: 'pending_payment',
+      expires_at: past,
+      manual_payment_claimed_at: null,
+      manual_payment_status: 'none',
+    });
+    const lookupExpiredRow = await fetch(`${base}/api/status/lookup`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ squadCode: 'RGN-EXP02', phone: '9000000098' }),
+    });
+    assert.equal(lookupExpiredRow.status, 200);
+    const lookupExpiredJson = (await lookupExpiredRow.json()) as {
+      holdExpired?: boolean;
+      registrationToken?: string;
+    };
+    assert.equal(lookupExpiredJson.holdExpired, true);
+    assert.equal(lookupExpiredJson.registrationToken, undefined);
   } finally {
     server.close();
   }
