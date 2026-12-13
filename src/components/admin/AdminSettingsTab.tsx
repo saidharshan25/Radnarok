@@ -53,9 +53,6 @@ export function AdminSettingsTab({ settings, onSaveSettings }: AdminSettingsTabP
   );
   const [maxSquads, setMaxSquads] = useState(settings?.max_squads ?? 32);
   const [streamUrl, setStreamUrl] = useState(settings?.stream_url ?? '');
-  const [useManualPayment, setUseManualPayment] = useState(
-    Boolean(settings?.use_manual_payment)
-  );
   const [saving, setSaving] = useState(false);
   const [savedNotice, setSavedNotice] = useState(false);
 
@@ -90,7 +87,6 @@ export function AdminSettingsTab({ settings, onSaveSettings }: AdminSettingsTabP
         registration_open: registrationOpen,
         max_squads: Math.max(2, maxSquads),
         stream_url: streamUrl.trim() || null,
-        use_manual_payment: useManualPayment,
       });
       setSavedNotice(true);
       window.setTimeout(() => setSavedNotice(false), 3000);
@@ -119,22 +115,6 @@ export function AdminSettingsTab({ settings, onSaveSettings }: AdminSettingsTabP
             type="checkbox"
             checked={registrationOpen}
             onChange={(e) => setRegistrationOpen(e.target.checked)}
-            className="h-5 w-5 accent-[#FF5A1F]"
-          />
-        </label>
-
-        <label className="flex cursor-pointer items-center justify-between rounded-xl border border-white/[0.07] bg-white/[0.02] p-4">
-          <div>
-            <div className="text-sm font-medium text-white">Use manual payment page</div>
-            <div className="text-xs text-muted">
-              Fallback mode: sends captains to the Razorpay Payment Page with a 48h hold instead of
-              inline Checkout. Leave OFF for normal automated Checkout.
-            </div>
-          </div>
-          <input
-            type="checkbox"
-            checked={useManualPayment}
-            onChange={(e) => setUseManualPayment(e.target.checked)}
             className="h-5 w-5 accent-[#FF5A1F]"
           />
         </label>

@@ -22,6 +22,8 @@ export function formatCsvPhoneCell(value: string | null | undefined): string {
   return raw.startsWith("'") ? raw : `'${raw}`;
 }
 
+export const formatCsvTextCell = formatCsvPhoneCell;
+
 export function buildCsv(
   headers: string[],
   rows: Array<Array<string | number | null | undefined>>

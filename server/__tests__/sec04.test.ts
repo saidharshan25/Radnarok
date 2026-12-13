@@ -1,6 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { buildCsv, formatCsvPhoneCell, sanitizeCsvCell } from '../../src/lib/csvFormat.js';
+import {
+  buildCsv,
+  formatCsvPhoneCell,
+  formatCsvTextCell,
+  sanitizeCsvCell,
+} from '../../src/lib/csvFormat.js';
 
 test('SEC-04: sanitizeCsvCell prefixes formula triggers with single quote and escapes quotes', () => {
   assert.equal(sanitizeCsvCell('=CMD|" /C calc"!A0'), `"'=CMD|"" /C calc""!A0"`);
@@ -40,5 +45,14 @@ test('SEC-04: formatCsvPhoneCell keeps player mobiles as text without dropping l
   assert.equal(
     csv,
     `"Squad Code","Role","Player Name","Mobile","Email","Contact Checked"\n"RGN-4F7K2","player","'=EVIL()","'9876543210","player@example.com","yes"`
+  );
+
+  const payCsv = buildCsv(
+    ['Squad Code', 'UTR', 'Received INR'],
+    [['RGN-4F7K2', formatCsvTextCell('412345678901'), 149]]
+  );
+  assert.equal(
+    payCsv,
+    `"Squad Code","UTR","Received INR"\n"RGN-4F7K2","'412345678901","149"`
   );
 });

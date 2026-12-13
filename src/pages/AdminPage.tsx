@@ -17,7 +17,10 @@ import {
 import { AdminAnnouncementsTab } from '../components/admin/AdminAnnouncementsTab';
 import { AdminFixturesTab } from '../components/admin/AdminFixturesTab';
 import { AdminOverview } from '../components/admin/AdminOverview';
-import { AdminPaymentsTab } from '../components/admin/AdminPaymentsTab';
+import {
+  AdminPaymentsTab,
+  type ConfirmPaymentPayload,
+} from '../components/admin/AdminPaymentsTab';
 import { AdminSettingsTab } from '../components/admin/AdminSettingsTab';
 import { AdminSquadsTab } from '../components/admin/AdminSquadsTab';
 import { PageTransition } from '../components/layout/PageTransition';
@@ -454,12 +457,12 @@ export function AdminPage() {
     }
   };
 
-  const handleConfirmManualPayment = async (
-    squadId: string,
-    paymentId: string
-  ): Promise<boolean> => {
+  const handleConfirmPayment = async (
+    paymentId: string,
+    payload: ConfirmPaymentPayload
+  ): Promise<{ ok: boolean; error?: string; amountMismatch?: boolean }> => {
     clearSectionError('payments');
-    const path = `/api/admin/manual-payments/${squadId}/confirm`;
+    const path = `/api/admin/payments/${paymentId}/confirm`;
     try {
       const data = await adminFetch<{
         ok: boolean;
@@ -467,24 +470,32 @@ export function AdminPage() {
         payment?: AdminPayment;
       }>(path, {
         method: 'POST',
-        body: JSON.stringify({ paymentId }),
+        body: JSON.stringify(payload),
       });
       if (data.squad) {
-        setSquads((prev) => prev.map((s) => (s.id === squadId ? data.squad! : s)));
+        setSquads((prev) => prev.map((s) => (s.id === data.squad!.id ? data.squad! : s)));
       }
       if (data.payment) {
-        setPayments((prev) => [
-          data.payment!,
-          ...prev.filter((p) => p.id !== data.payment!.id),
-        ]);
+        setPayments((prev) =>
+          prev.some((p) => p.id === data.payment!.id)
+            ? prev.map((p) => (p.id === data.payment!.id ? data.payment! : p))
+            : [data.payment!, ...prev]
+        );
       }
-      return true;
+      return { ok: true };
     } catch (err) {
       setSectionErrors((prev) => ({
         ...prev,
         payments: toSectionError(err, path),
       }));
-      return false;
+      // Reload overview in case a no_slot orphan payment was created on 409
+      if (err instanceof ApiError && err.status === 409) {
+        void loadAllAdminData();
+      }
+      return {
+        ok: false,
+        error: err instanceof Error ? err.message : 'Failed to confirm payment.',
+      };
     }
   };
 
@@ -514,27 +525,39 @@ export function AdminPage() {
     }
   };
 
-  const handleRejectManualPayment = async (
-    squadId: string,
-    reason?: string
-  ): Promise<boolean> => {
+  const handleRejectPayment = async (
+    paymentId: string,
+    reason: string
+  ): Promise<{ ok: boolean; error?: string }> => {
     clearSectionError('payments');
-    const path = `/api/admin/manual-payments/${squadId}/reject`;
+    const path = `/api/admin/payments/${paymentId}/reject`;
     try {
-      const data = await adminFetch<{ ok: boolean; squad?: AdminSquad }>(path, {
+      const data = await adminFetch<{
+        ok: boolean;
+        squad?: AdminSquad;
+        payment?: AdminPayment;
+      }>(path, {
         method: 'POST',
-        body: JSON.stringify(reason ? { reason } : {}),
+        body: JSON.stringify({ reason }),
       });
       if (data.squad) {
-        setSquads((prev) => prev.map((s) => (s.id === squadId ? data.squad! : s)));
+        setSquads((prev) => prev.map((s) => (s.id === data.squad!.id ? data.squad! : s)));
       }
-      return true;
+      if (data.payment) {
+        setPayments((prev) =>
+          prev.map((p) => (p.id === data.payment!.id ? data.payment! : p))
+        );
+      }
+      return { ok: true };
     } catch (err) {
       setSectionErrors((prev) => ({
         ...prev,
         payments: toSectionError(err, path),
       }));
-      return false;
+      return {
+        ok: false,
+        error: err instanceof Error ? err.message : 'Failed to reject payment.',
+      };
     }
   };
 
@@ -756,8 +779,9 @@ export function AdminPage() {
                     payments={payments}
                     orphanPayments={orphanPayments}
                     squads={squads}
-                    onConfirmManualPayment={handleConfirmManualPayment}
-                    onRejectManualPayment={handleRejectManualPayment}
+                    maxSquads={settings?.max_squads ?? 32}
+                    onConfirmPayment={handleConfirmPayment}
+                    onRejectPayment={handleRejectPayment}
                     onResolveOrphanPayment={handleResolveOrphanPayment}
                   />
                 </>

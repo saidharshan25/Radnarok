@@ -33,8 +33,16 @@ export interface AdminPayment {
   squad_id: string;
   razorpay_order_id: string | null;
   razorpay_payment_id: string | null;
+  utr?: string | null;
+  payer_note?: string | null;
+  payment_method?: string | null;
   amount: number;
+  amount_received?: number | null;
   status: string;
+  submitted_at?: string | null;
+  confirmed_by?: string | null;
+  confirmed_at?: string | null;
+  reject_reason?: string | null;
   verified_at: string | null;
   created_at: string;
 }
@@ -45,7 +53,7 @@ export interface AdminOrphanPayment {
   razorpay_payment_id: string;
   amount: number;
   currency: string;
-  source: 'checkout' | 'webhook' | 'payment_page';
+  source: 'checkout' | 'webhook' | 'payment_page' | 'upi_qr';
   reason: string;
   squad_code: string | null;
   squad_id: string | null;
@@ -87,5 +95,4 @@ export interface AdminSettings {
   registration_open: boolean;
   max_squads: number;
   stream_url: string | null;
-  use_manual_payment?: boolean;
 }
