@@ -11,7 +11,8 @@
     "typecheck": "tsc --noEmit",
     "typecheck:server": "tsc -p tsconfig.server.json",
     "lint": "eslint .",
-    "qa": "node scripts/qa.mjs"
+    "qa": "node scripts/qa.mjs",
+    "test": "node --import tsx --test server/__tests__/*.test.ts"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.120.0",
