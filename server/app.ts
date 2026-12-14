@@ -1275,11 +1275,36 @@ export function createApp(deps?: CreateAppDeps) {
     Array.from(allowedOrigins)
   );
 
+  const headerHosts = (value: string | string[] | undefined): string[] => {
+    if (!value) return [];
+    const raw = Array.isArray(value) ? value.join(',') : value;
+    return raw
+      .split(',')
+      .map((part) => part.trim().toLowerCase())
+      .filter(Boolean);
+  };
+
+  const isSameHostOrigin = (origin: string, req: Request): boolean => {
+    try {
+      const originHost = new URL(origin).host.toLowerCase();
+      if (!originHost) return false;
+      const hosts = [
+        ...headerHosts(req.headers['x-forwarded-host']),
+        ...headerHosts(req.headers.host),
+      ];
+      return hosts.includes(originHost);
+    } catch {
+      return false;
+    }
+  };
+
   app.use((req: Request, res: Response, next: NextFunction) => {
     const rawOrigin = req.headers.origin;
     if (typeof rawOrigin === 'string' && rawOrigin.length > 0) {
       const normalized = normalizeOrigin(rawOrigin);
-      if (!allowedOrigins.has(normalized) && process.env.NODE_ENV === 'production') {
+      const isAllowed =
+        allowedOrigins.has(normalized) || isSameHostOrigin(normalized, req);
+      if (!isAllowed && process.env.NODE_ENV === 'production') {
         res.status(403).json({ error: 'Origin not allowed by CORS policy.' });
         return;
       }

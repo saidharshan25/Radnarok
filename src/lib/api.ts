@@ -1,5 +1,11 @@
 const RAW_API_BASE = (import.meta.env.VITE_API_URL as string | undefined) ?? '';
 export const API_BASE = RAW_API_BASE.trim().replace(/\/+$/, '');
+/**
+ * Single-origin deployments (e.g. Vercel hosting the SPA and the API together)
+ * intentionally call relative `/api/...` endpoints, so an empty API_BASE is valid.
+ */
+export const API_SAME_ORIGIN =
+  ((import.meta.env.VITE_API_SAME_ORIGIN as string | undefined) ?? '').trim() === '1';
 export const SITE_URL = ((import.meta.env.VITE_SITE_URL as string | undefined) ?? '')
   .trim()
   .replace(/\/+$/, '');
@@ -16,6 +22,10 @@ export const API_ERROR_MESSAGES = {
 
 export function getApiUrlMisconfiguration(): string | null {
   if (!import.meta.env.PROD || typeof window === 'undefined') {
+    return null;
+  }
+
+  if (API_SAME_ORIGIN) {
     return null;
   }
 

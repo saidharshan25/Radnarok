@@ -1,0 +1,17 @@
+# Vercel must never upload local env files; configuration comes from project settings.
+.env
+.env.*
+server/.env
+server/.env.*
+**/.env
+**/.env.*
+
+# Render blueprint and repo-only assets are not needed for the Vercel build.
+render.yaml
+render.yaml.bak
+.agents
+docs
+supabase
+scripts
+server/__tests__
+*.md

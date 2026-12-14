@@ -12,3 +12,5 @@ server/.env.local
 *.tsbuildinfo
 
 supabase/.temp/
+.vercel
+.env*

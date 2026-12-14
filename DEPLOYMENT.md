@@ -119,7 +119,7 @@ Because Firebase Hosting serves the compiled `dist/` bundle statically and canno
 ---
 
 ## 3. Deploying Frontend on Firebase Hosting + Express Backend on Render
-You can create the Render backend directly from the repo using [`render.yaml`](./render.yaml) (configured for **Singapore** region, Node runtime, `npm install`, `npx tsx server/index.ts`, and `sync: false` for all environment variables):
+You can create the Render backend directly from the repo using [`deploy/render.yaml`](./deploy/render.yaml) (configured for **Singapore** region, Node runtime, `npm install`, `npx tsx server/index.ts`, and `sync: false` for all environment variables). It lives in `deploy/` so Vercel (which auto-detects a root `render.yaml` as a service) does not misinterpret it.
 
 1. Deploy Express on Render (Web Service via `render.yaml` Blueprint or manual setup):
    - **Region**: **Singapore** (closest Render region to India for lowest latency).
@@ -141,7 +141,43 @@ You can create the Render backend directly from the repo using [`render.yaml`](.
 
 ---
 
-## 4. Custom Domain DNS Setup (`tournament.velomvisuals.com` on Firebase Hosting)
+## 3B. Deploying everything on Vercel (Frontend + API, one project)
+The whole app can run as a single Vercel project with one public origin:
+- **Frontend**: Vite build served from `dist/` with SPA rewrites.
+- **API**: `api/index.ts` exports the existing Express app (`createApp()`), so every `/api/*` request is handled by one Vercel Function.
+- **Config**: [`vercel.json`](./vercel.json) defines the build, the Mumbai (`bom1`) function region, the `/api/*` rewrite, the SPA fallback, and the same security headers as `firebase.json`.
+- **Same-origin API**: on Vercel the frontend calls relative `/api/...` URLs, so **do not set `VITE_API_URL`**. Set `VITE_API_SAME_ORIGIN=1` instead. The server's CORS guard allows same-host origins automatically, so no `ALLOWED_ORIGINS` entry is required.
+
+Current setup:
+- Team: `ragnarok-velom` (Hobby, free)
+- Project: `ragnarok-the-last-stand`
+- Production URL: `https://ragnarok-the-last-stand.vercel.app`
+
+Vercel environment variables (Production + Preview + Development):
+
+| Variable | Value | Notes |
+|---|---|---|
+| `VITE_SUPABASE_URL` | `https://<project-ref>.supabase.co` | Public, baked into the build |
+| `VITE_SUPABASE_PUBLISHABLE_KEY` | `<publishable-key>` | Public, baked into the build |
+| `VITE_SITE_URL` | `https://ragnarok-the-last-stand.vercel.app` | Public, used for magic links/QR |
+| `VITE_API_SAME_ORIGIN` | `1` | Public, tells the SPA to call `/api` on the same host |
+| `SUPABASE_URL` | `https://<project-ref>.supabase.co` | Server runtime |
+| `SUPABASE_SERVICE_ROLE_KEY` | `<service-role-key>` | **SECRET** — server runtime only |
+| `UPI_ID` | `<your-upi-vpa>` | Server runtime + production startup validation |
+| `SUPPORT_EMAIL` | `hello@velomvisuals.com` | Optional |
+| `REGISTRATION_TOKEN_SECRET` | `<optional-random-hmac-secret>` | Optional, falls back to the service-role key |
+
+Deploy from the repo root (the project is already linked in `.vercel/` locally):
+
+```powershell
+npx vercel deploy --prod --yes --scope ragnarok-velom
+```
+
+`.vercelignore` deliberately excludes local `.env*` files (otherwise the local `VITE_API_URL=http://localhost:3001` gets baked into the production bundle), the Render blueprint, docs, tests, and the Supabase folder.
+
+**Supabase Auth**: add `https://ragnarok-the-last-stand.vercel.app/live` to **Authentication → URL Configuration → Redirect URLs** so `/live` magic links return to the Vercel domain.
+
+---
 1. Open **Firebase Console → Hosting (`ragnarok-e9fd0`) → Add custom domain**, and enter `tournament.velomvisuals.com`.
 2. In your DNS provider for `velomvisuals.com` (Cloudflare / Namecheap / GoDaddy), add the **TXT** verification record (if requested) and the **A** record(s) (or CNAME if Firebase specifies one) shown by the Firebase Hosting setup wizard on host `tournament`.
    - If using Cloudflare during SSL provisioning, keep the proxy status **DNS Only** (grey cloud) until Firebase finishes minting the TLS certificate.
