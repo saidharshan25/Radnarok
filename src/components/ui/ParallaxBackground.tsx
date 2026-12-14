@@ -37,6 +37,8 @@ export function ParallaxBackground({
 
   useEffect(() => {
     if (prefersReducedMotion || !containerRef.current || !imgRef.current) return;
+    // Skip continuous parallax on coarse-pointer/mobile devices to reduce scroll jank.
+    if (window.matchMedia('(pointer: coarse), (max-width: 767px)').matches) return;
 
     const ctx = gsap.context(() => {
       gsap.fromTo(

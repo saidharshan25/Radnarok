@@ -15,28 +15,38 @@ interface ScrollRevealProps {
 export function ScrollReveal({
   children,
   delay = 0,
-  y = 28,
+  y = 18,
   className = '',
 }: ScrollRevealProps) {
   const ref = useRef<HTMLDivElement | null>(null);
   const prefersReducedMotion = useReducedMotion();
 
   useEffect(() => {
-    if (prefersReducedMotion || !ref.current) return;
+    const el = ref.current;
+    if (prefersReducedMotion || !el) return;
+
+    // If the element is already in/near the viewport (common on back/forward),
+    // show it immediately instead of animating.
+    const rect = el.getBoundingClientRect();
+    if (rect.top < window.innerHeight * 0.96) {
+      gsap.set(el, { opacity: 1, y: 0, clearProps: 'transform' });
+      return;
+    }
 
     const ctx = gsap.context(() => {
       gsap.fromTo(
-        ref.current,
+        el,
         { opacity: 0, y },
         {
           opacity: 1,
           y: 0,
-          duration: 0.65,
+          duration: 0.45,
           delay,
-          ease: 'power3.out',
+          ease: 'power2.out',
+          clearProps: 'transform',
           scrollTrigger: {
-            trigger: ref.current,
-            start: 'top 86%',
+            trigger: el,
+            start: 'top 90%',
             once: true,
           },
         }
