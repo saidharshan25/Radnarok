@@ -5,7 +5,7 @@
 
 import { buildUpiLink as buildMinimalUpiLink, isValidUpiId } from '../lib/upi';
 
-export const REGISTRATION_DEADLINE = '2026-12-18T23:59:00+05:30';
+export const REGISTRATION_DEADLINE = '2026-12-23T23:59:00+05:30';
 /**
  * Match day (first match), IST. This is the built-in fallback used whenever the
  * admin has not saved `settings.tournament_start_at`. Saving a date in
@@ -74,7 +74,7 @@ export const EVENT_CONFIG = {
 
     // Confirmed facts
     registrationDeadline: REGISTRATION_DEADLINE,
-    registrationCloseDisplay: '18 December 2026, 23:59 IST',
+    registrationCloseDisplay: '23 December 2026, 23:59 IST',
     entryFeeInr: ENTRY_FEE,
     entryFeeDisplay: `₹${ENTRY_FEE}`,
     upiId: UPI_ID,
@@ -181,7 +181,7 @@ export const EVENT_CONFIG = {
   schedule: [
     {
       phase: 'SQUAD REGISTRATION WINDOW',
-      dateLabel: 'OPEN NOW – 18 DEC 2026',
+      dateLabel: 'OPEN NOW – 23 DEC 2026',
       timeLabel: 'Closes 23:59 IST',
       details: 'Register roster + pay ₹149 via UPI QR and submit your 12-digit UTR to lock your slot.',
       status: 'open',

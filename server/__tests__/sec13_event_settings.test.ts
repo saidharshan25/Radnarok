@@ -222,7 +222,7 @@ test('SEC-13: server still works before migration 012 is applied', async () => {
     assert.equal(availability.status, 200);
     const data = (await availability.json()) as Record<string, unknown>;
     assert.equal(data.maxSquads, 32);
-    assert.equal(data.deadline, '2026-12-18T23:59:00+05:30');
+    assert.equal(data.deadline, '2026-12-23T23:59:00+05:30');
 
     const save = await fetch(`${base}/api/admin/settings`, {
       method: 'PATCH',

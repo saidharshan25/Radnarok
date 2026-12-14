@@ -210,7 +210,7 @@ export function AdminSettingsTab({ settings, onSaveSettings }: AdminSettingsTabP
                 className="input-field"
               />
               <p className="mt-1.5 text-xs text-muted">
-                Blank uses the default 18 Dec 2026, 23:59 IST.
+                Blank uses the default 23 Dec 2026, 23:59 IST.
               </p>
             </div>
 
