@@ -69,6 +69,25 @@ export function validateStreamUrl(
   return { ok: true, value: parsed.toString() };
 }
 
+/** Validates an admin-entered ISO/date value; empty input clears the setting. */
+function validateEventDateInput(
+  raw: unknown,
+  label: string
+): { ok: true; value: string | null } | { ok: false; error: string } {
+  if (raw === null || raw === undefined || String(raw).trim() === '') {
+    return { ok: true, value: null };
+  }
+  const parsed = new Date(String(raw).trim());
+  if (Number.isNaN(parsed.getTime())) {
+    return { ok: false, error: `${label} must be a valid date and time.` };
+  }
+  const year = parsed.getUTCFullYear();
+  if (year < 2024 || year > 2100) {
+    return { ok: false, error: `${label} must be between 2024 and 2100.` };
+  }
+  return { ok: true, value: parsed.toISOString() };
+}
+
 function sanitizeText(raw: string): string {
   return raw
     .replace(/[\u0000-\u001F\u007F<>]/g, '')
@@ -139,8 +158,117 @@ export function maskMobile(mobile: string): string {
   return `${digits.slice(0, 2)}${'X'.repeat(Math.max(2, digits.length - 4))}${digits.slice(-2)}`;
 }
 
-function isDeadlinePassed(): boolean {
-  return Date.now() > new Date(REGISTRATION_DEADLINE_ISO).getTime();
+function isDeadlinePassed(deadlineIso: string = REGISTRATION_DEADLINE_ISO): boolean {
+  const parsed = new Date(deadlineIso).getTime();
+  const target = Number.isFinite(parsed)
+    ? parsed
+    : new Date(REGISTRATION_DEADLINE_ISO).getTime();
+  return Date.now() > target;
+}
+
+function toValidIso(raw: unknown): string | null {
+  if (raw === null || raw === undefined || String(raw).trim() === '') return null;
+  const parsed = new Date(String(raw));
+  return Number.isNaN(parsed.getTime()) ? null : parsed.toISOString();
+}
+
+/** Formats a deadline as e.g. "18 December 2026, 23:59 IST" for API messages. */
+function formatDeadlineIst(deadlineIso: string): string {
+  const parsed = new Date(deadlineIso);
+  if (Number.isNaN(parsed.getTime())) return 'the registration deadline';
+  const date = new Intl.DateTimeFormat('en-GB', {
+    timeZone: 'Asia/Kolkata',
+    day: 'numeric',
+    month: 'long',
+    year: 'numeric',
+  }).format(parsed);
+  const time = new Intl.DateTimeFormat('en-GB', {
+    timeZone: 'Asia/Kolkata',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+  }).format(parsed);
+  return `${date}, ${time} IST`;
+}
+
+/**
+ * Detects "column does not exist" errors so the server keeps working before
+ * migration 012 (admin-editable event dates) has been applied to the database.
+ */
+function isMissingColumnError(err: unknown): boolean {
+  const e = (err ?? {}) as SupabaseLikeError;
+  const message = `${e.message ?? ''} ${e.details ?? ''}`.toLowerCase();
+  return (
+    e.code === '42703' ||
+    e.code === 'PGRST204' ||
+    (message.includes('column') &&
+      (message.includes('does not exist') || message.includes('could not find')))
+  );
+}
+
+interface EventSettingsRow {
+  registration_open?: boolean | null;
+  max_squads?: number | null;
+  registration_deadline?: string | null;
+  tournament_start_at?: string | null;
+  match_timings?: string | null;
+}
+
+/**
+ * Loads the editable event settings. Falls back to the basic columns when the
+ * database has not yet been migrated, so public pages never break.
+ */
+async function loadEventSettingsRow(
+  supabase: SupabaseClient
+): Promise<EventSettingsRow | null> {
+  const full = await supabase
+    .from('settings')
+    .select(
+      'registration_open, max_squads, registration_deadline, tournament_start_at, match_timings'
+    )
+    .eq('id', 1)
+    .maybeSingle();
+
+  if (!full.error) {
+    return (full.data ?? null) as EventSettingsRow | null;
+  }
+  if (!isMissingColumnError(full.error)) {
+    logSupabaseError('load event settings', full.error);
+    return null;
+  }
+
+  const basic = await supabase
+    .from('settings')
+    .select('registration_open, max_squads')
+    .eq('id', 1)
+    .maybeSingle();
+
+  if (basic.error) {
+    logSupabaseError('load basic settings', basic.error);
+    return null;
+  }
+  return (basic.data ?? null) as EventSettingsRow | null;
+}
+
+/** Resolves the admin-configured registration deadline (fallback: built-in). */
+async function resolveRegistrationDeadline(supabase: SupabaseClient): Promise<string> {
+  try {
+    const { data, error } = await supabase
+      .from('settings')
+      .select('registration_deadline')
+      .eq('id', 1)
+      .maybeSingle();
+
+    if (!error && data) {
+      const configured = toValidIso(
+        (data as { registration_deadline?: string | null }).registration_deadline
+      );
+      if (configured) return configured;
+    }
+  } catch {
+    // Older schema / transient error: use the built-in deadline.
+  }
+  return REGISTRATION_DEADLINE_ISO;
 }
 
 export function normalizeUtr(raw: unknown): string | null {
@@ -1274,65 +1402,57 @@ export function createApp(deps?: CreateAppDeps) {
 
   app.get('/api/registration/availability', async (_req: Request, res: Response) => {
     try {
-      if (isDeadlinePassed()) {
-        res.json({
-          isOpen: false,
-          reason: 'deadline_passed',
-          confirmedCount: 0,
-          maxSquads: 32,
-          remainingSlots: 0,
-          deadline: REGISTRATION_DEADLINE_ISO,
-        });
-        return;
-      }
-
       const supabase = resolveSupabase();
-      if (!supabase) {
-        res.json({
-          isOpen: true,
-          reason: 'open',
-          confirmedCount: 0,
-          maxSquads: 32,
-          remainingSlots: 32,
-          deadline: REGISTRATION_DEADLINE_ISO,
-        });
-        return;
+      const settings = supabase ? await loadEventSettingsRow(supabase) : null;
+
+      const deadlineIso =
+        toValidIso(settings?.registration_deadline) ?? REGISTRATION_DEADLINE_ISO;
+      const tournamentStartAt = toValidIso(settings?.tournament_start_at);
+      const matchTimings =
+        typeof settings?.match_timings === 'string' && settings.match_timings.trim()
+          ? settings.match_timings.trim()
+          : null;
+
+      const maxSquads =
+        Number.isInteger(settings?.max_squads) && Number(settings?.max_squads) >= 2
+          ? Number(settings?.max_squads)
+          : 32;
+      const registrationOpen = settings?.registration_open ?? true;
+      const deadlinePassed = isDeadlinePassed(deadlineIso);
+
+      let confirmedCount = 0;
+      if (supabase) {
+        const { count, error } = await supabase
+          .from('squads')
+          .select('*', { count: 'exact', head: true })
+          .eq('status', 'confirmed');
+
+        if (error) {
+          logSupabaseError('availability count confirmed squads', error);
+        } else {
+          confirmedCount = count ?? 0;
+        }
       }
 
-      const settingsRes = await supabase
-        .from('settings')
-        .select('registration_open, max_squads')
-        .eq('id', 1)
-        .maybeSingle();
-
-      const settings = settingsRes.data as {
-        registration_open?: boolean;
-        max_squads?: number;
-      } | null;
-
-      const maxSquads = settings?.max_squads ?? 32;
-      const registrationOpen = settings?.registration_open ?? true;
-
-      const { count } = await supabase
-        .from('squads')
-        .select('*', { count: 'exact', head: true })
-        .eq('status', 'confirmed');
-
-      const confirmedCount = count ?? 0;
       const remainingSlots = Math.max(0, maxSquads - confirmedCount);
-      const isOpen = registrationOpen && remainingSlots > 0;
+      const isOpen = !deadlinePassed && registrationOpen && remainingSlots > 0;
 
       res.json({
         isOpen,
-        reason: !registrationOpen
-          ? 'paused'
-          : remainingSlots <= 0
-            ? 'capacity_full'
-            : 'open',
+        reason: deadlinePassed
+          ? 'deadline_passed'
+          : !registrationOpen
+            ? 'paused'
+            : remainingSlots <= 0
+              ? 'capacity_full'
+              : 'open',
+        registrationOpen,
         confirmedCount,
         maxSquads,
         remainingSlots,
-        deadline: REGISTRATION_DEADLINE_ISO,
+        deadline: deadlineIso,
+        tournamentStartAt,
+        matchTimings,
       });
     } catch (err) {
       console.error('GET /api/registration/availability failed:', err);
@@ -1348,16 +1468,19 @@ export function createApp(deps?: CreateAppDeps) {
         return;
       }
 
-      if (isDeadlinePassed()) {
-        res.status(403).json({ error: 'Registration closed on 18 December 2026, 23:59 IST.' });
-        return;
-      }
-
       const supabase = resolveSupabase();
       if (!supabase) {
         console.error('[SUPABASE ERROR] step="initialize client" — SUPABASE_URL or SUPABASE_SERVICE_ROLE_KEY missing');
         res.status(503).json({
           error: 'Registration failed, please try again',
+        });
+        return;
+      }
+
+      const deadlineIso = await resolveRegistrationDeadline(supabase);
+      if (isDeadlinePassed(deadlineIso)) {
+        res.status(403).json({
+          error: `Registration closed on ${formatDeadlineIst(deadlineIso)}.`,
         });
         return;
       }
@@ -1785,14 +1908,17 @@ export function createApp(deps?: CreateAppDeps) {
           : '';
       const payerNote = rawPayerNote || null;
 
-      if (isDeadlinePassed()) {
-        res.status(403).json({ error: 'Registration deadline has passed.' });
-        return;
-      }
-
       const supabase = resolveSupabase();
       if (!supabase) {
         res.status(503).json({ error: 'Supabase is not configured on the server.' });
+        return;
+      }
+
+      const deadlineIso = await resolveRegistrationDeadline(supabase);
+      if (isDeadlinePassed(deadlineIso)) {
+        res.status(403).json({
+          error: `Registration closed on ${formatDeadlineIst(deadlineIso)}.`,
+        });
         return;
       }
 
@@ -2811,31 +2937,84 @@ export function createApp(deps?: CreateAppDeps) {
       const supabase = await requireAdmin(req, res);
       if (!supabase) return;
 
-      const streamCheck = validateStreamUrl(req.body?.stream_url);
+      const body = (req.body ?? {}) as Record<string, unknown>;
+
+      const streamCheck = validateStreamUrl(body.stream_url);
       if (!streamCheck.ok) {
         res.status(400).json({ error: streamCheck.error });
         return;
       }
 
-      const rawMax = req.body?.max_squads !== undefined ? Number(req.body.max_squads) : 32;
+      const rawMax = body.max_squads !== undefined ? Number(body.max_squads) : 32;
       if (!Number.isInteger(rawMax) || rawMax < 2 || rawMax > 256) {
         res.status(400).json({ error: 'Max squads must be an integer between 2 and 256.' });
         return;
       }
 
+      const deadlineCheck = validateEventDateInput(
+        body.registration_deadline,
+        'Registration deadline'
+      );
+      if (!deadlineCheck.ok) {
+        res.status(400).json({ error: deadlineCheck.error });
+        return;
+      }
+
+      const matchDayCheck = validateEventDateInput(body.tournament_start_at, 'Match day');
+      if (!matchDayCheck.ok) {
+        res.status(400).json({ error: matchDayCheck.error });
+        return;
+      }
+
       const updatePayload: Record<string, unknown> = {
-        registration_open: Boolean(req.body?.registration_open),
+        registration_open: Boolean(body.registration_open),
         max_squads: rawMax,
         stream_url: streamCheck.value,
         updated_at: new Date().toISOString(),
       };
 
-      const { data, error } = await supabase
+      // Only touch the event-date fields when the admin actually sent them so
+      // older clients cannot accidentally wipe a configured match day.
+      if ('registration_deadline' in body) {
+        updatePayload.registration_deadline = deadlineCheck.value;
+      }
+      if ('tournament_start_at' in body) {
+        updatePayload.tournament_start_at = matchDayCheck.value;
+      }
+      if ('match_timings' in body) {
+        const cleaned =
+          typeof body.match_timings === 'string'
+            ? sanitizeText(body.match_timings).slice(0, 80)
+            : '';
+        updatePayload.match_timings = cleaned || null;
+      }
+
+      let { data, error } = await supabase
         .from('settings')
         .update(updatePayload)
         .eq('id', 1)
         .select('*')
         .single();
+
+      let warning: string | null = null;
+
+      // Migration 012 may not be applied yet. Keep saving the core settings and
+      // tell the admin how to enable the new date fields.
+      if (error && isMissingColumnError(error)) {
+        const legacyPayload = { ...updatePayload };
+        delete legacyPayload.registration_deadline;
+        delete legacyPayload.tournament_start_at;
+        delete legacyPayload.match_timings;
+
+        warning =
+          'Event date fields are not installed yet. Run supabase/migrations/012_admin_event_schedule.sql to enable match day settings.';
+        ({ data, error } = await supabase
+          .from('settings')
+          .update(legacyPayload)
+          .eq('id', 1)
+          .select('*')
+          .single());
+      }
 
       if (error) {
         logSupabaseError('admin update settings', error);
@@ -2843,7 +3022,7 @@ export function createApp(deps?: CreateAppDeps) {
         return;
       }
 
-      res.json({ settings: data });
+      res.json(warning ? { settings: data, warning } : { settings: data });
     } catch (err) {
       logSupabaseError('PATCH /api/admin/settings', err);
       res.status(500).json({ error: 'Failed to update settings.' });

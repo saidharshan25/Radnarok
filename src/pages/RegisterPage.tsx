@@ -24,12 +24,17 @@ import {
   NeonButton,
   ParallaxBackground,
 } from '../components/ui';
-import { EVENT_CONFIG, REGISTRATION_DEADLINE } from '../config/event';
+import { EVENT_CONFIG } from '../config/event';
 import {
   API_ERROR_MESSAGES,
   ApiError,
   apiFetch,
 } from '../lib/api';
+import {
+  formatDeadlineDisplay,
+  formatDeadlineShort,
+  useEventSettings,
+} from '../lib/eventSettings';
 import { haptic } from '../lib/haptics';
 import { EMAIL_RE, normalizeIndianMobile } from '../lib/playerContact';
 import { saveSquadSession } from '../lib/squadSession';
@@ -152,15 +157,16 @@ function isPlayerEmpty(p: PlayerForm): boolean {
 }
 
 export function RegisterPage() {
+  const eventSettings = useEventSettings();
   const [availability, setAvailability] = useState<AvailabilityState>(() => {
-    const expired = Date.now() > new Date(REGISTRATION_DEADLINE).getTime();
+    const expired = Date.now() > new Date(eventSettings.deadline).getTime();
     return {
       loading: true,
       verified: false,
       isOpen: !expired,
       reason: expired ? 'deadline_passed' : 'open',
-      confirmedCount: 0,
-      maxSquads: EVENT_CONFIG.tournament.squadCapacity,
+      confirmedCount: eventSettings.confirmedCount,
+      maxSquads: eventSettings.maxSquads,
     };
   });
   const [availabilityAttempt, setAvailabilityAttempt] = useState(0);
@@ -976,7 +982,7 @@ export function RegisterPage() {
     <PageTransition>
       <PageMeta
         title="Register Squad (₹149)"
-        description="Register your 4-player Free Fire Clash Squad roster and pay ₹149 via UPI QR to Velom Visuals before 18 December 2026, 23:59 IST."
+        description={`Register your 4-player Free Fire Clash Squad roster and pay ₹149 via UPI QR to Velom Visuals before ${formatDeadlineDisplay(eventSettings.deadline)}.`}
         path="/register"
       />
       <div className="relative min-h-screen overflow-hidden pb-28 pt-[calc(var(--safe-top)+5.5rem)] sm:pt-28">
@@ -1052,7 +1058,7 @@ export function RegisterPage() {
                   ? `All ${availability.maxSquads} tournament squad slots have been filled.`
                   : availability.reason === 'paused'
                     ? 'Registrations are currently paused by the Velom Visuals tournament admins.'
-                    : `The registration deadline (${EVENT_CONFIG.tournament.registrationCloseDisplay}) has passed.`}
+                    : `The registration deadline (${formatDeadlineDisplay(eventSettings.deadline)}) has passed.`}
               </p>
               <div className="mt-7 flex flex-wrap justify-center gap-3">
                 <NeonButton to="/status" variant="primary" size="md">
@@ -1068,7 +1074,8 @@ export function RegisterPage() {
               <div className="mb-6">
                 <Badge variant="neutral">
                   <span className="h-1.5 w-1.5 rounded-full bg-[#FF5A1F]" />
-                  Entry fee {EVENT_CONFIG.tournament.entryFeeDisplay} · Closes 18 Dec 2026
+                  Entry fee {EVENT_CONFIG.tournament.entryFeeDisplay} · Closes{' '}
+                  {formatDeadlineShort(eventSettings.deadline)}
                 </Badge>
                 <h1 className="font-heading mt-3 text-3xl font-semibold tracking-tight text-white sm:text-4xl">
                   Squad registration

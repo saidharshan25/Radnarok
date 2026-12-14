@@ -7,7 +7,7 @@ import {
   apiFetch,
   getApiUrlMisconfiguration,
 } from '../../lib/api';
-import type { AdminSettings } from '../../types/admin';
+import type { AdminSettings, SaveSettingsResult } from '../../types/admin';
 import { Card, NeonButton } from '../ui';
 
 interface HealthDiagnostic {
@@ -44,7 +44,25 @@ async function fetchHealthDiagnostic(): Promise<HealthDiagnostic> {
 
 interface AdminSettingsTabProps {
   settings: AdminSettings | null;
-  onSaveSettings: (patch: Partial<AdminSettings>) => Promise<void>;
+  onSaveSettings: (patch: Partial<AdminSettings>) => Promise<SaveSettingsResult>;
+}
+
+/** Converts an ISO timestamp into the value format expected by <input type="datetime-local">. */
+function toDateTimeLocalValue(iso: string | null | undefined): string {
+  if (!iso) return '';
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return '';
+  const pad = (value: number) => String(value).padStart(2, '0');
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(
+    date.getHours()
+  )}:${pad(date.getMinutes())}`;
+}
+
+function fromDateTimeLocalValue(value: string): string | null {
+  const trimmed = value.trim();
+  if (!trimmed) return null;
+  const date = new Date(trimmed);
+  return Number.isNaN(date.getTime()) ? null : date.toISOString();
 }
 
 export function AdminSettingsTab({ settings, onSaveSettings }: AdminSettingsTabProps) {
@@ -53,8 +71,17 @@ export function AdminSettingsTab({ settings, onSaveSettings }: AdminSettingsTabP
   );
   const [maxSquads, setMaxSquads] = useState(settings?.max_squads ?? 32);
   const [streamUrl, setStreamUrl] = useState(settings?.stream_url ?? '');
+  const [registrationDeadline, setRegistrationDeadline] = useState(() =>
+    toDateTimeLocalValue(settings?.registration_deadline)
+  );
+  const [matchDay, setMatchDay] = useState(() =>
+    toDateTimeLocalValue(settings?.tournament_start_at)
+  );
+  const [matchTimings, setMatchTimings] = useState(settings?.match_timings ?? '');
   const [saving, setSaving] = useState(false);
   const [savedNotice, setSavedNotice] = useState(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
+  const [saveWarning, setSaveWarning] = useState<string | null>(null);
 
   const [checkingHealth, setCheckingHealth] = useState(false);
   const [healthResult, setHealthResult] = useState<HealthDiagnostic | null>(null);
@@ -82,14 +109,28 @@ export function AdminSettingsTab({ settings, onSaveSettings }: AdminSettingsTabP
     e.preventDefault();
     setSaving(true);
     setSavedNotice(false);
+    setSaveError(null);
+    setSaveWarning(null);
     try {
-      await onSaveSettings({
+      const result = await onSaveSettings({
         registration_open: registrationOpen,
         max_squads: Math.max(2, maxSquads),
         stream_url: streamUrl.trim() || null,
+        registration_deadline: fromDateTimeLocalValue(registrationDeadline),
+        tournament_start_at: fromDateTimeLocalValue(matchDay),
+        match_timings: matchTimings.trim() || null,
       });
+
+      if (!result.ok) {
+        setSaveError(result.error ?? 'Failed to save settings.');
+        return;
+      }
+
+      setSaveWarning(result.warning ?? null);
       setSavedNotice(true);
       window.setTimeout(() => setSavedNotice(false), 3000);
+    } catch (err) {
+      setSaveError(err instanceof Error ? err.message : 'Failed to save settings.');
     } finally {
       setSaving(false);
     }
@@ -131,6 +172,63 @@ export function AdminSettingsTab({ settings, onSaveSettings }: AdminSettingsTabP
             onChange={(e) => setMaxSquads(Number(e.target.value) || 32)}
             className="input-field"
           />
+          <p className="mt-1.5 text-xs text-muted">
+            Updates the live slot counter on the home, tournament and registration pages.
+          </p>
+        </div>
+
+        <div className="rounded-xl border border-white/[0.07] bg-white/[0.02] p-4">
+          <div className="text-[11px] font-semibold tracking-[0.1em] text-zinc-300 uppercase">
+            Match date &amp; registration window
+          </div>
+          <p className="mt-1 text-xs text-muted">
+            These values update every page that shows a date, countdown or deadline.
+          </p>
+
+          <div className="mt-4 grid gap-4 sm:grid-cols-2">
+            <div>
+              <label className="mb-1.5 block text-[11px] font-semibold tracking-[0.1em] text-zinc-400 uppercase">
+                Registration deadline
+              </label>
+              <input
+                type="datetime-local"
+                value={registrationDeadline}
+                onChange={(e) => setRegistrationDeadline(e.target.value)}
+                className="input-field"
+              />
+              <p className="mt-1.5 text-xs text-muted">
+                Blank uses the default 18 Dec 2026, 23:59 IST.
+              </p>
+            </div>
+
+            <div>
+              <label className="mb-1.5 block text-[11px] font-semibold tracking-[0.1em] text-zinc-400 uppercase">
+                Match day (first match)
+              </label>
+              <input
+                type="datetime-local"
+                value={matchDay}
+                onChange={(e) => setMatchDay(e.target.value)}
+                className="input-field"
+              />
+              <p className="mt-1.5 text-xs text-muted">
+                Shown on the home page, tournament timeline and status pages.
+              </p>
+            </div>
+          </div>
+
+          <div className="mt-4">
+            <label className="mb-1.5 block text-[11px] font-semibold tracking-[0.1em] text-zinc-400 uppercase">
+              Match timings
+            </label>
+            <input
+              value={matchTimings}
+              onChange={(e) => setMatchTimings(e.target.value)}
+              maxLength={80}
+              placeholder="e.g. 6:00 PM IST onwards"
+              className="input-field"
+            />
+          </div>
         </div>
 
         <div>
@@ -148,9 +246,21 @@ export function AdminSettingsTab({ settings, onSaveSettings }: AdminSettingsTabP
           </p>
         </div>
 
-        {savedNotice && (
+        {savedNotice && !saveWarning && !saveError && (
           <div className="rounded-xl border border-emerald-500/25 bg-emerald-500/10 px-4 py-2.5 text-xs font-medium text-emerald-200">
             Settings saved successfully!
+          </div>
+        )}
+
+        {saveWarning && (
+          <div className="rounded-xl border border-amber-500/25 bg-amber-500/10 px-4 py-2.5 text-xs font-medium text-amber-200">
+            {saveWarning}
+          </div>
+        )}
+
+        {saveError && (
+          <div className="rounded-xl border border-red-500/25 bg-red-500/10 px-4 py-2.5 text-xs font-medium text-red-200">
+            {saveError}
           </div>
         )}
 

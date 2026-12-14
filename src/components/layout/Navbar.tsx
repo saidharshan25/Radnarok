@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Link, NavLink } from 'react-router-dom';
 import { ArrowRight, Flame, MessageCircle, Zap } from 'lucide-react';
 import { EVENT_CONFIG } from '../../config/event';
+import { formatDeadlineCompact, useEventSettings } from '../../lib/eventSettings';
 import { NeonButton } from '../ui/NeonButton';
 
 const NAV_ITEMS = [
@@ -16,6 +17,7 @@ const NAV_ITEMS = [
 
 export function Navbar() {
   const [mobileOpen, setMobileOpen] = useState(false);
+  const eventSettings = useEventSettings();
   const triggerRef = useRef<HTMLButtonElement | null>(null);
   const drawerRef = useRef<HTMLDivElement | null>(null);
 
@@ -250,7 +252,7 @@ export function Navbar() {
               </NeonButton>
 
               <div className="mt-3 flex items-center justify-between gap-3 text-[11px] text-muted">
-                <span>Closes 18 Dec 2026 · 23:59 IST</span>
+                <span>Closes {formatDeadlineCompact(eventSettings.deadline)}</span>
                 <a
                   href={EVENT_CONFIG.contact.whatsappSupportUrl}
                   target="_blank"

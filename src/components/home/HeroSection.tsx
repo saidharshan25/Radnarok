@@ -1,15 +1,32 @@
 import { ArrowRight, Flame, Trophy, Users } from 'lucide-react';
 import { EVENT_CONFIG } from '../../config/event';
+import { formatMatchDay, useEventSettings } from '../../lib/eventSettings';
 import { Badge, Countdown, NeonButton, ParallaxBackground } from '../ui';
 
-const FACTS = [
-  { label: 'Prize pool', value: EVENT_CONFIG.tournament.prizePoolDisplay, accent: true },
-  { label: 'Entry fee', value: `${EVENT_CONFIG.tournament.entryFeeDisplay} / squad` },
-  { label: 'Format', value: EVENT_CONFIG.tournament.matchFormat.mode, accent: false },
-  { label: 'Squad slots', value: `${EVENT_CONFIG.tournament.squadCapacity} squads` },
-];
+interface HeroFact {
+  label: string;
+  value: string;
+  accent: boolean;
+}
 
 export function HeroSection() {
+  const eventSettings = useEventSettings();
+  const facts: HeroFact[] = [
+    { label: 'Prize pool', value: EVENT_CONFIG.tournament.prizePoolDisplay, accent: true },
+    { label: 'Entry fee', value: `${EVENT_CONFIG.tournament.entryFeeDisplay} / squad`, accent: false },
+    { label: 'Format', value: EVENT_CONFIG.tournament.matchFormat.mode, accent: false },
+    { label: 'Squad slots', value: `${eventSettings.maxSquads} squads`, accent: false },
+    ...(eventSettings.tournamentStartAt
+      ? [
+          {
+            label: 'Match day',
+            value: formatMatchDay(eventSettings.tournamentStartAt),
+            accent: false,
+          },
+        ]
+      : []),
+  ];
+
   return (
     <section
       id="hero"
@@ -92,7 +109,7 @@ export function HeroSection() {
               </div>
 
               <div className="hero-facts mt-4 space-y-2.5 border-t border-white/10 pt-4 sm:mt-5 sm:space-y-3 sm:pt-5">
-                {FACTS.map((fact) => (
+                {facts.map((fact) => (
                   <div key={fact.label} className="flex items-baseline justify-between gap-4">
                     <span className="text-[13px] text-muted sm:text-sm">{fact.label}</span>
                     <span

@@ -156,7 +156,7 @@ export const EVENT_CONFIG = {
       {
         title: '₹149 ENTRY CONFIRMATION',
         detail:
-          'Pay ₹149 by UPI QR to Velom Visuals and submit your 12-digit UTR before 18 December 2026, 23:59 IST.',
+          'Pay ₹149 by UPI QR to Velom Visuals and submit your 12-digit UTR before {deadline}.',
       },
     ],
   },

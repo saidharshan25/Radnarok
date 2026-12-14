@@ -95,4 +95,14 @@ export interface AdminSettings {
   registration_open: boolean;
   max_squads: number;
   stream_url: string | null;
+  registration_deadline: string | null;
+  tournament_start_at: string | null;
+  match_timings: string | null;
+  updated_at?: string | null;
+}
+
+export interface SaveSettingsResult {
+  ok: boolean;
+  warning?: string | null;
+  error?: string;
 }

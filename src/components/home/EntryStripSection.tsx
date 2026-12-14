@@ -1,36 +1,16 @@
-import { useEffect, useState } from 'react';
 import { ArrowRight, CalendarDays, Users, Zap } from 'lucide-react';
 import { EVENT_CONFIG } from '../../config/event';
-import { apiFetch } from '../../lib/api';
+import {
+  formatDeadlineShort,
+  formatDeadlineTime,
+  useEventSettings,
+} from '../../lib/eventSettings';
 import { Badge, NeonButton, ScrollReveal } from '../ui';
 
 export function EntryStripSection() {
-  const [filled, setFilled] = useState<number>(0);
-  const [max, setMax] = useState<number>(EVENT_CONFIG.tournament.squadCapacity);
-  const [isLiveCount, setIsLiveCount] = useState(false);
-
-  useEffect(() => {
-    let active = true;
-    apiFetch<{ confirmedCount?: number; maxSquads?: number }>('/api/registration/availability')
-      .then((data) => {
-        if (!active) return;
-        if (typeof data.confirmedCount === 'number') {
-          setFilled(data.confirmedCount);
-          setIsLiveCount(true);
-        }
-        if (typeof data.maxSquads === 'number') {
-          setMax(data.maxSquads);
-        }
-      })
-      .catch(() => {
-        // Keep placeholder values if the API is unreachable.
-      });
-
-    return () => {
-      active = false;
-    };
-  }, []);
-
+  const settings = useEventSettings();
+  const filled = settings.confirmedCount;
+  const max = settings.maxSquads;
   const pct = Math.min(100, Math.round((filled / Math.max(1, max)) * 100));
 
   return (
@@ -59,9 +39,11 @@ export function EntryStripSection() {
                 <CalendarDays className="h-5 w-5" />
               </span>
               <div>
-                <div className="text-sm font-semibold text-white">18 December 2026</div>
+                <div className="text-sm font-semibold text-white">
+                  {formatDeadlineShort(settings.deadline)}
+                </div>
                 <div className="text-xs text-muted">
-                  Registration closes at 23:59 IST
+                  Registration closes at {formatDeadlineTime(settings.deadline)}
                 </div>
               </div>
             </div>
@@ -72,8 +54,8 @@ export function EntryStripSection() {
                   <Users className="h-3.5 w-3.5 text-muted" />
                   {filled} / {max} slots filled
                 </span>
-                <Badge variant={isLiveCount ? 'live' : 'neutral'}>
-                  {isLiveCount ? 'Live' : 'Syncing'}
+                <Badge variant={settings.loaded ? 'live' : 'neutral'}>
+                  {settings.loaded ? 'Live' : 'Syncing'}
                 </Badge>
               </div>
               <div className="mt-2.5 h-1.5 w-full overflow-hidden rounded-full bg-white/[0.07]">

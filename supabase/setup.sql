@@ -15,12 +15,18 @@ create table if not exists public.settings (
   max_squads integer not null default 32 check (max_squads > 0),
   stream_url text,
   use_manual_payment boolean not null default false,
+  registration_deadline timestamptz,
+  tournament_start_at timestamptz,
+  match_timings text,
   updated_at timestamptz not null default now()
 );
 
 alter table public.settings
   add column if not exists stream_url text,
-  add column if not exists use_manual_payment boolean not null default false;
+  add column if not exists use_manual_payment boolean not null default false,
+  add column if not exists registration_deadline timestamptz,
+  add column if not exists tournament_start_at timestamptz,
+  add column if not exists match_timings text;
 
 insert into public.settings (id, registration_open, max_squads)
 values (1, true, 32)
@@ -509,7 +515,10 @@ with (security_invoker = false) as
 select
   registration_open,
   max_squads,
-  stream_url
+  stream_url,
+  registration_deadline,
+  tournament_start_at,
+  match_timings
 from public.settings
 where id = 1;
 

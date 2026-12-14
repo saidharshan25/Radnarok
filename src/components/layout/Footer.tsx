@@ -1,6 +1,7 @@
 import { Link } from 'react-router-dom';
 import { ArrowUpRight, Globe, Instagram, Mail, MessageCircle, Phone, Youtube } from 'lucide-react';
 import { EVENT_CONFIG } from '../../config/event';
+import { formatDeadlineDisplay, useEventSettings } from '../../lib/eventSettings';
 
 const TOURNAMENT_LINKS = [
   { label: 'Tournament format', to: '/tournament' },
@@ -25,6 +26,7 @@ const SOCIAL_LINKS = [
 ];
 
 export function Footer() {
+  const eventSettings = useEventSettings();
   return (
     <footer className="relative z-20 border-t border-white/[0.07] bg-[#060709] pb-[calc(6rem+var(--safe-bottom))] pt-14 sm:pb-10">
       <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
@@ -168,7 +170,7 @@ export function Footer() {
             ))}
           </div>
           <p className="text-muted">
-            Registration closes {EVENT_CONFIG.tournament.registrationCloseDisplay}.
+            Registration closes {formatDeadlineDisplay(eventSettings.deadline)}.
           </p>
         </div>
       </div>

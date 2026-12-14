@@ -153,7 +153,8 @@ You can create the Render backend directly from the repo using [`render.yaml`](.
 1. Set your live `UPI_ID` and `UPI_PAYEE_NAME` (`"Sai Dharshan"`) in [`src/config/event.ts`](./src/config/event.ts). Never add a bank account number anywhere on the site.
    - `vite build` with `STRICT_DEPLOY_CHECK=1`, `FIREBASE_DEPLOY=1`, or `VITE_API_URL` set fails loudly if `UPI_ID` is invalid, or if `RENDER_URL` remains in `firebase.json`. In the browser, an invalid `UPI_ID` hides the Pay button, QR, and UTR form behind a support-contact notice.
 2. *(Optional)* Place a static fallback QR image at `public/images/upi-qr.png` if you want a printable/merchant QR shown alongside the browser-generated dynamic QR.
-3. **Apply DB schema updates**: Run `supabase/migrations/009_upi_qr_payments.sql` (or updated `supabase/setup.sql`) in Supabase SQL Editor.
+3. **Apply DB schema updates**: Run `supabase/migrations/009_upi_qr_payments.sql` and `supabase/migrations/012_admin_event_schedule.sql` (or updated `supabase/setup.sql`) in Supabase SQL Editor.
+   - `012` adds the admin-editable **registration deadline**, **match day** and **match timings** fields. Until it is applied, the admin panel still saves capacity/stream settings but shows a warning instead of persisting dates.
 4. **How verification works**:
    - Step 4 of `/register` immediately saves the squad (`pending_payment`, `RGN-XXXXX` code, 48-hour hold) and displays a browser-generated `upi://pay` QR (`am=149.00&tn=RGN-XXXXX`).
    - After paying `₹149`, the captain enters their 12-digit UTR (and optional payer note), which submits `POST /api/payment/submit-utr` and marks the squad `under_review` (never auto-deleted).

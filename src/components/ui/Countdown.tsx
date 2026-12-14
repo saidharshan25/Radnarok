@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { REGISTRATION_DEADLINE } from '../../config/event';
+import { useEventSettings } from '../../lib/eventSettings';
 
 interface TimeRemaining {
   days: number;
@@ -29,25 +29,27 @@ interface CountdownProps {
   className?: string;
 }
 
-export function Countdown({
-  deadline = REGISTRATION_DEADLINE,
-  compact = false,
-  className = '',
-}: CountdownProps) {
-  const [time, setTime] = useState<TimeRemaining>(() => getTimeRemaining(deadline));
+export function Countdown({ deadline, compact = false, className = '' }: CountdownProps) {
+  const settings = useEventSettings();
+  // Explicit deadlines (e.g. the stream countdown on /live) win over the
+  // admin-configured registration deadline.
+  const effectiveDeadline = deadline ?? settings.deadline;
+  const [time, setTime] = useState<TimeRemaining>(() =>
+    getTimeRemaining(effectiveDeadline)
+  );
 
   useEffect(() => {
     const immediate = window.setTimeout(() => {
-      setTime(getTimeRemaining(deadline));
+      setTime(getTimeRemaining(effectiveDeadline));
     }, 0);
     const timer = window.setInterval(() => {
-      setTime(getTimeRemaining(deadline));
+      setTime(getTimeRemaining(effectiveDeadline));
     }, 1000);
     return () => {
       window.clearTimeout(immediate);
       window.clearInterval(timer);
     };
-  }, [deadline]);
+  }, [effectiveDeadline]);
 
   if (time.expired) {
     return (

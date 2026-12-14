@@ -18,9 +18,25 @@ import {
   SectionHeading,
 } from '../components/ui';
 import { EVENT_CONFIG } from '../config/event';
+import {
+  formatDeadlineDisplay,
+  formatDeadlineShort,
+  formatDeadlineTime,
+  formatMatchDay,
+  formatMatchDayShort,
+  formatMatchTimings,
+  useEventSettings,
+} from '../lib/eventSettings';
 
 export function TournamentPage() {
   const { tournament, schedule } = EVENT_CONFIG;
+  const eventSettings = useEventSettings();
+
+  const registrationCloseDisplay = formatDeadlineDisplay(eventSettings.deadline);
+  const matchDayDisplay = eventSettings.tournamentStartAt
+    ? formatMatchDay(eventSettings.tournamentStartAt)
+    : tournament.tournamentDateDisplay;
+  const matchTimingsDisplay = formatMatchTimings(eventSettings.matchTimings);
 
   return (
     <PageTransition>
@@ -48,7 +64,7 @@ export function TournamentPage() {
             {tournament.tagline} Everything your squad needs to prepare before registration closes
             on{' '}
             <span className="font-semibold text-zinc-200">
-              {tournament.registrationCloseDisplay}
+              {registrationCloseDisplay}
             </span>
             .
           </>
@@ -142,33 +158,48 @@ export function TournamentPage() {
               eyebrow="Tournament timeline"
               title="Match"
               highlight="schedule"
-              subtitle={`Match date: ${tournament.tournamentDateDisplay} · Timings: ${tournament.matchTimingsDisplay}`}
+              subtitle={`Match date: ${matchDayDisplay} · Timings: ${matchTimingsDisplay}`}
               icon={<CalendarClock className="h-3.5 w-3.5" />}
             />
           </ScrollReveal>
 
           <div className="mt-10 grid gap-4 md:grid-cols-2">
-            {schedule.map((slot, idx) => (
-              <ScrollReveal key={slot.phase} delay={idx * 0.06}>
-                <Card glow={slot.status === 'open' ? 'orange' : 'none'} className="h-full">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="font-heading text-lg font-semibold tracking-tight text-white">
-                      {slot.phase}
-                    </span>
-                    <Badge variant={slot.status === 'open' ? 'live' : 'neutral'}>
-                      {slot.status === 'open' ? 'Open now' : 'TBA'}
-                    </Badge>
-                  </div>
+            {schedule.map((slot, idx) => {
+              const slotDateLabel =
+                slot.status === 'open'
+                  ? formatDeadlineShort(eventSettings.deadline).toUpperCase()
+                  : eventSettings.tournamentStartAt && slot.dateLabel.includes('[PLACEHOLDER')
+                    ? formatMatchDayShort(eventSettings.tournamentStartAt)
+                    : slot.dateLabel;
+              const slotTimeLabel =
+                slot.status === 'open'
+                  ? `Closes ${formatDeadlineTime(eventSettings.deadline)}`
+                  : eventSettings.matchTimings && slot.timeLabel.includes('[PLACEHOLDER')
+                    ? eventSettings.matchTimings
+                    : slot.timeLabel;
 
-                  <div className="mt-3 flex flex-wrap gap-x-5 gap-y-1 text-xs font-medium">
-                    <span className="text-zinc-300">{slot.dateLabel}</span>
-                    <span className="text-muted">{slot.timeLabel}</span>
-                  </div>
+              return (
+                <ScrollReveal key={slot.phase} delay={idx * 0.06}>
+                  <Card glow={slot.status === 'open' ? 'orange' : 'none'} className="h-full">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-heading text-lg font-semibold tracking-tight text-white">
+                        {slot.phase}
+                      </span>
+                      <Badge variant={slot.status === 'open' ? 'live' : 'neutral'}>
+                        {slot.status === 'open' ? 'Open now' : 'TBA'}
+                      </Badge>
+                    </div>
 
-                  <p className="mt-2.5 text-sm leading-relaxed text-zinc-400">{slot.details}</p>
-                </Card>
-              </ScrollReveal>
-            ))}
+                    <div className="mt-3 flex flex-wrap gap-x-5 gap-y-1 text-xs font-medium">
+                      <span className="text-zinc-300">{slotDateLabel}</span>
+                      <span className="text-muted">{slotTimeLabel}</span>
+                    </div>
+
+                    <p className="mt-2.5 text-sm leading-relaxed text-zinc-400">{slot.details}</p>
+                  </Card>
+                </ScrollReveal>
+              );
+            })}
           </div>
         </div>
       </section>
@@ -226,7 +257,9 @@ export function TournamentPage() {
                         <div className="font-heading text-sm font-semibold text-white">
                           {check.title}
                         </div>
-                        <p className="mt-1 text-sm leading-relaxed text-zinc-400">{check.detail}</p>
+                        <p className="mt-1 text-sm leading-relaxed text-zinc-400">
+                          {check.detail.replace('{deadline}', registrationCloseDisplay)}
+                        </p>
                       </div>
                     </Card>
                   </ScrollReveal>
@@ -243,7 +276,7 @@ export function TournamentPage() {
                 </div>
                 <div className="font-heading mt-1.5 text-xl font-semibold tracking-tight text-white sm:text-2xl">
                   Lock your {tournament.entryFeeDisplay} slot before{' '}
-                  {tournament.registrationCloseDisplay}
+                  {registrationCloseDisplay}
                 </div>
               </div>
               <NeonButton to="/register" variant="primary" size="lg" className="w-full sm:w-auto">

@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
 import { useLocation } from 'react-router-dom';
 import { ArrowRight } from 'lucide-react';
-import { EVENT_CONFIG, REGISTRATION_DEADLINE } from '../../config/event';
+import { EVENT_CONFIG } from '../../config/event';
+import { useEventSettings } from '../../lib/eventSettings';
 import { NeonButton } from './NeonButton';
 
 interface StickyRegisterButtonProps {
@@ -9,24 +10,23 @@ interface StickyRegisterButtonProps {
   deadline?: string;
 }
 
-export function StickyRegisterButton({
-  to = '/register',
-  deadline = REGISTRATION_DEADLINE,
-}: StickyRegisterButtonProps) {
+export function StickyRegisterButton({ to = '/register', deadline }: StickyRegisterButtonProps) {
   const location = useLocation();
+  const settings = useEventSettings();
+  const effectiveDeadline = deadline ?? settings.deadline;
   const [isExpired, setIsExpired] = useState(
-    () => Date.now() >= new Date(deadline).getTime()
+    () => Date.now() >= new Date(effectiveDeadline).getTime()
   );
   const [keyboardOpen, setKeyboardOpen] = useState(false);
 
   useEffect(() => {
     const check = () => {
-      setIsExpired(Date.now() >= new Date(deadline).getTime());
+      setIsExpired(Date.now() >= new Date(effectiveDeadline).getTime());
     };
     check();
     const timer = window.setInterval(check, 15000);
     return () => window.clearInterval(timer);
-  }, [deadline]);
+  }, [effectiveDeadline]);
 
   // Hide the bar while the on-screen keyboard is open so it never covers inputs.
   useEffect(() => {
@@ -47,7 +47,7 @@ export function StickyRegisterButton({
 
   if (isExpired || location.pathname === '/register' || keyboardOpen) return null;
 
-  const closesLabel = new Date(deadline).toLocaleDateString('en-IN', {
+  const closesLabel = new Date(effectiveDeadline).toLocaleDateString('en-IN', {
     day: 'numeric',
     month: 'short',
   });

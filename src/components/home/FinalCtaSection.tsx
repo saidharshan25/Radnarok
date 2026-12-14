@@ -1,8 +1,10 @@
 import { ArrowRight } from 'lucide-react';
 import { EVENT_CONFIG } from '../../config/event';
+import { formatDeadlineShort, useEventSettings } from '../../lib/eventSettings';
 import { Badge, NeonButton, ParallaxBackground, ScrollReveal } from '../ui';
 
 export function FinalCtaSection() {
+  const eventSettings = useEventSettings();
   return (
     <section
       aria-label="Final registration call to action"
@@ -21,7 +23,7 @@ export function FinalCtaSection() {
           <div className="flex justify-center">
             <Badge variant="neutral">
               <span className="h-1.5 w-1.5 rounded-full bg-[#FF5A1F]" />
-              Final call · closes 18 Dec 2026
+              Final call · closes {formatDeadlineShort(eventSettings.deadline)}
             </Badge>
           </div>
 

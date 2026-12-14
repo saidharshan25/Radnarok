@@ -27,6 +27,7 @@ import { PageTransition } from '../components/layout/PageTransition';
 import { PageMeta } from '../components/seo/PageMeta';
 import { Badge, Card, NeonButton } from '../components/ui';
 import { API_ERROR_MESSAGES, ApiError, apiFetch } from '../lib/api';
+import { refreshEventSettings } from '../lib/eventSettings';
 import { supabase } from '../lib/supabase';
 import { UnauthorizedPage } from './UnauthorizedPage';
 import type {
@@ -37,6 +38,7 @@ import type {
   AdminPlayer,
   AdminSettings,
   AdminSquad,
+  SaveSettingsResult,
 } from '../types/admin';
 
 type TabKey = 'overview' | 'squads' | 'payments' | 'fixtures' | 'announcements' | 'settings';
@@ -438,15 +440,21 @@ export function AdminPage() {
     }
   };
 
-  const handleSaveSettings = async (patch: Partial<AdminSettings>) => {
+  const handleSaveSettings = async (
+    patch: Partial<AdminSettings>
+  ): Promise<SaveSettingsResult> => {
     clearSectionError('settings');
     const path = '/api/admin/settings';
     try {
-      const data = await adminFetch<{ settings: AdminSettings }>(path, {
+      const data = await adminFetch<{ settings: AdminSettings; warning?: string | null }>(path, {
         method: 'PATCH',
         body: JSON.stringify(patch),
       });
       setSettings(data.settings);
+      // Refresh the shared public event cache so date/capacity changes are
+      // reflected immediately on the next public page render.
+      void refreshEventSettings();
+      return { ok: true, warning: data.warning ?? null };
     } catch (err) {
       setSectionErrors((prev) => ({
         ...prev,
@@ -454,6 +462,10 @@ export function AdminPage() {
           void handleSaveSettings(patch);
         }),
       }));
+      return {
+        ok: false,
+        error: err instanceof Error ? err.message : 'Failed to save settings.',
+      };
     }
   };
 

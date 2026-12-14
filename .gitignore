@@ -10,3 +10,5 @@ server/.env.local
 .firebase
 *.log
 *.tsbuildinfo
+
+supabase/.temp/
