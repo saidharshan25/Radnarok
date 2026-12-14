@@ -830,7 +830,9 @@ export function AdminPage() {
               {activeTab === 'settings' && (
                 <>
                   <AdminSectionErrorAlert error={sectionErrors.settings} loading={loadingData} />
-                  <AdminSettingsTab settings={settings} onSaveSettings={handleSaveSettings} />
+                  {settings ? (
+                    <AdminSettingsTab settings={settings} onSaveSettings={handleSaveSettings} />
+                  ) : null}
                 </>
               )}
             </div>

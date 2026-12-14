@@ -47,21 +47,33 @@ interface AdminSettingsTabProps {
   onSaveSettings: (patch: Partial<AdminSettings>) => Promise<SaveSettingsResult>;
 }
 
-/** Converts an ISO timestamp into the value format expected by <input type="datetime-local">. */
+/** Converts an ISO timestamp into an IST <input type="datetime-local"> value. */
 function toDateTimeLocalValue(iso: string | null | undefined): string {
   if (!iso) return '';
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) return '';
-  const pad = (value: number) => String(value).padStart(2, '0');
-  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(
-    date.getHours()
-  )}:${pad(date.getMinutes())}`;
+
+  const parts = new Intl.DateTimeFormat('en-GB', {
+    timeZone: 'Asia/Kolkata',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    hourCycle: 'h23',
+  }).formatToParts(date);
+  const get = (type: Intl.DateTimeFormatPartTypes) =>
+    parts.find((part) => part.type === type)?.value ?? '';
+
+  return `${get('year')}-${get('month')}-${get('day')}T${get('hour')}:${get('minute')}`;
 }
 
+/** Interprets an admin-entered datetime-local value as IST and returns UTC ISO. */
 function fromDateTimeLocalValue(value: string): string | null {
   const trimmed = value.trim();
   if (!trimmed) return null;
-  const date = new Date(trimmed);
+  if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(trimmed)) return null;
+  const date = new Date(`${trimmed}:00+05:30`);
   return Number.isNaN(date.getTime()) ? null : date.toISOString();
 }
 
@@ -182,7 +194,8 @@ export function AdminSettingsTab({ settings, onSaveSettings }: AdminSettingsTabP
             Match date &amp; registration window
           </div>
           <p className="mt-1 text-xs text-muted">
-            These values update every page that shows a date, countdown or deadline.
+            Times are IST (Asia/Kolkata). These values update every page that shows a date,
+            countdown or deadline.
           </p>
 
           <div className="mt-4 grid gap-4 sm:grid-cols-2">
