@@ -79,7 +79,7 @@ export function Navbar() {
   return (
     <>
       <header
-        className="fixed inset-x-0 top-0 z-50 border-b border-white/[0.07] bg-[#08090C]/95 sm:bg-[#08090C]/85 sm:backdrop-blur-xl"
+        className="fixed inset-x-0 top-0 z-50 border-b border-white/[0.07] bg-[#0A0A0A]/95 sm:bg-[#0A0A0A]/85 sm:backdrop-blur-xl"
         style={{ paddingTop: 'var(--safe-top)' }}
       >
         <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-3 px-4 sm:px-6 lg:px-8">
@@ -89,8 +89,8 @@ export function Navbar() {
             onClick={closeMenu}
             className="group flex min-h-[44px] shrink-0 items-center gap-2.5"
           >
-            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[#FF5A1F] text-[#08090C] transition-transform group-hover:scale-[1.03]">
-              <Flame className="h-5 w-5 fill-[#08090C]" />
+            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[#FFBA00] text-[#0A0A0A] transition-transform group-hover:scale-[1.03]">
+              <Flame className="h-5 w-5 fill-[#0A0A0A]" />
             </span>
             <span className="leading-none">
               <span className="font-display block text-lg tracking-[0.08em] text-white">
@@ -110,7 +110,7 @@ export function Navbar() {
                 to={item.to}
                 end={item.to === '/'}
                 className={({ isActive }) =>
-                  `relative py-1 text-[12px] font-medium tracking-[0.04em] uppercase transition-colors after:absolute after:-bottom-1 after:left-0 after:h-px after:w-full after:origin-left after:bg-[#FF5A1F] after:transition-transform after:duration-200 ${
+                  `relative py-1 text-[12px] font-medium tracking-[0.04em] uppercase transition-colors after:absolute after:-bottom-1 after:left-0 after:h-px after:w-full after:origin-left after:bg-[#FFBA00] after:transition-transform after:duration-200 ${
                     isActive
                       ? 'text-white after:scale-x-100'
                       : 'text-zinc-400 after:scale-x-0 hover:text-white'
@@ -126,7 +126,7 @@ export function Navbar() {
           <div className="flex items-center gap-2">
             <div className="hidden sm:block">
               <NeonButton to="/register" variant="primary" size="sm">
-                <Zap className="h-3.5 w-3.5 fill-[#08090C]" />
+                <Zap className="h-3.5 w-3.5 fill-[#0A0A0A]" />
                 Register · {EVENT_CONFIG.tournament.entryFeeDisplay}
               </NeonButton>
             </div>
@@ -179,7 +179,7 @@ export function Navbar() {
             role="dialog"
             aria-modal="true"
             aria-label="Site navigation"
-            className="absolute inset-y-0 right-0 flex w-full max-w-[22rem] flex-col border-l border-white/10 bg-[#08090C] shadow-[-24px_0_60px_-30px_rgba(0,0,0,0.95)]"
+            className="absolute inset-y-0 right-0 flex w-full max-w-[22rem] flex-col border-l border-white/10 bg-[#0A0A0A] shadow-[-24px_0_60px_-30px_rgba(0,0,0,0.95)]"
             style={{
               paddingTop: 'var(--safe-top)',
               paddingBottom: 'var(--safe-bottom)',
@@ -211,7 +211,7 @@ export function Navbar() {
                       className={({ isActive }) =>
                         `flex min-h-[52px] items-center justify-between rounded-xl px-4 text-[15px] font-medium transition-colors ${
                           isActive
-                            ? 'bg-[#FF5A1F]/10 text-white'
+                            ? 'bg-[#FFBA00]/10 text-white'
                             : 'text-zinc-300 hover:bg-white/[0.04] hover:text-white'
                         }`
                       }
@@ -221,14 +221,14 @@ export function Navbar() {
                           <span className="flex items-center gap-3">
                             <span
                               className={`h-1.5 w-1.5 rounded-full transition-colors ${
-                                isActive ? 'bg-[#FF5A1F]' : 'bg-white/20'
+                                isActive ? 'bg-[#FFBA00]' : 'bg-white/20'
                               }`}
                             />
                             {item.label}
                           </span>
                           <ArrowRight
                             className={`h-4 w-4 ${
-                              isActive ? 'text-[#FF5A1F]' : 'text-muted-dim'
+                              isActive ? 'text-[#FFBA00]' : 'text-muted-dim'
                             }`}
                           />
                         </>
@@ -247,7 +247,7 @@ export function Navbar() {
                 className="w-full"
                 onClick={closeMenu}
               >
-                <Zap className="h-4 w-4 fill-[#08090C]" />
+                <Zap className="h-4 w-4 fill-[#0A0A0A]" />
                 Register squad — {EVENT_CONFIG.tournament.entryFeeDisplay}
               </NeonButton>
 

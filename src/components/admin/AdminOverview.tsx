@@ -100,9 +100,9 @@ export function AdminOverview({ squads, payments, settings }: AdminOverviewProps
         <Card>
           <div className="flex items-center justify-between text-[11px] font-medium tracking-[0.1em] text-muted uppercase">
             <span>Pending verification</span>
-            <Clock className="h-4 w-4 text-[#FFE600]" />
+            <Clock className="h-4 w-4 text-[#FFD34D]" />
           </div>
-          <div className="font-stat mt-2 text-4xl text-[#FFE600]">
+          <div className="font-stat mt-2 text-4xl text-[#FFD34D]">
             {pendingVerificationCount}
           </div>
           <div className="mt-1 text-xs text-zinc-400">Submitted UTRs awaiting check</div>
@@ -166,7 +166,7 @@ export function AdminOverview({ squads, payments, settings }: AdminOverviewProps
                 <div className="min-w-0">
                   <div className="truncate text-xs font-medium text-white">{sq.squad_name}</div>
                   <div className="mt-0.5 flex items-center gap-1.5">
-                    <span className="font-mono text-[11px] text-[#FFE600]">{sq.squad_code}</span>
+                    <span className="font-mono text-[11px] text-[#FFD34D]">{sq.squad_code}</span>
                     {sq.manual_payment_status === 'under_review' && (
                       <Badge variant="yellow">Review</Badge>
                     )}
@@ -207,10 +207,10 @@ export function AdminOverview({ squads, payments, settings }: AdminOverviewProps
               const shortLabel = day.slice(5); // MM-DD
               return (
                 <div key={day} className="flex min-w-[44px] flex-1 flex-col items-center gap-2">
-                  <span className="text-xs font-bold text-[#FFE600]">{count}</span>
+                  <span className="text-xs font-bold text-[#FFD34D]">{count}</span>
                   <div className="flex h-36 w-full items-end rounded-md bg-white/[0.04] p-1">
                     <div
-                      className="w-full rounded-sm bg-[#FF5A1F] transition-all duration-300"
+                      className="w-full rounded-sm bg-[#FFBA00] transition-all duration-300"
                       style={{ height: `${heightPct}%` }}
                       title={`${day}: ${count} squads`}
                     />

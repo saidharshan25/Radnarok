@@ -86,12 +86,12 @@ export const EVENT_CONFIG = {
     tournamentStartAt: TOURNAMENT_START_AT,
     tournamentDateDisplay: TOURNAMENT_DATE_DISPLAY,
     tournamentDateShort: TOURNAMENT_DATE_SHORT,
-    matchTimingsDisplay: 'To be announced',
+    matchTimingsDisplay: '25 Dec: 40 matches · 26 Dec: 40 matches · 27 Dec: 20 matches + Finals',
 
     // Placeholders — update before launch
     squadCapacity: 200, // Built-in fallback; live value comes from settings.max_squads
     slotsFilledPlaceholder: 12, // [PLACEHOLDER: Replace with live Supabase count in backend phase]
-    squadCapacityDisplay: '200 Squads',
+    squadCapacityDisplay: '200 Teams (200 Squads)',
     squadSize: {
       starters: 4,
       substitutesMax: 1,
@@ -109,11 +109,12 @@ export const EVENT_CONFIG = {
     gameModeDetails: {
       title: 'NORMAL CLASH SQUAD',
       overview:
-        '4 vs 4 Normal Clash Squad combat inside Free Fire Custom Rooms across 15 total rounds. First team to win 8 rounds wins the match.',
+        '4 vs 4 Normal Clash Squad combat inside Free Fire Custom Rooms across 15 total rounds. First team to win 8 rounds wins the match. Total 200 teams across the tournament.',
       highlights: [
-        'Mode: Normal Clash Squad',
+        'Mode: Normal Clash Squad (mobile only — no PC players allowed)',
         'Team: 4 vs 4 · Total rounds: 15 · Winning target: 8 rounds',
-        '[PLACEHOLDER: Map rotation — Bermuda / Purgatory / Kalahari / Nexterra TBA]',
+        'Schedule: 25 Dec – 40 matches · 26 Dec – 40 matches · 27 Dec – 20 matches',
+        'Finals day (27 Dec): Quarter Final, Semi Final & Final',
       ],
     },
 
@@ -183,34 +184,37 @@ export const EVENT_CONFIG = {
       phase: 'SQUAD REGISTRATION WINDOW',
       dateLabel: 'OPEN NOW – 23 DEC 2026',
       timeLabel: 'Closes 23:59 IST',
-      details: 'Register roster + pay ₹149 via UPI QR and submit your 12-digit UTR to lock your slot.',
+      details:
+        'Register roster + pay ₹149 via UPI QR and submit your 12-digit UTR to lock your slot. Total 200 teams.',
       status: 'open',
     },
     {
-      phase: 'BRACKET SEEDING & LOBBY CHECK-IN',
-      dateLabel: TOURNAMENT_DATE_LABEL,
-      timeLabel: '30 mins prior to Round 1',
-      details: 'Bracket drops in WhatsApp & Discord captain lobbies.',
+      phase: 'DAY 1 — MATCHES',
+      dateLabel: '25 DEC 2026',
+      timeLabel: '40 matches',
+      details: '40 matches scheduled. Room IDs & passwords shared 10–15 minutes before match start.',
       status: 'tba',
-      followMatchDay: true,
+      followMatchDay: false,
+      followMatchTimings: false,
     },
     {
-      phase: 'KNOCKOUT ROUNDS',
-      dateLabel: TOURNAMENT_DATE_LABEL,
-      timeLabel: 'To be announced',
-      details: 'Custom Room IDs & Passwords shared 10–15 minutes before match start.',
+      phase: 'DAY 2 — MATCHES',
+      dateLabel: '26 DEC 2026',
+      timeLabel: '40 matches',
+      details: '40 matches scheduled. Qualified teams advance as per bracket.',
       status: 'tba',
-      followMatchDay: true,
-      followMatchTimings: true,
+      followMatchDay: false,
+      followMatchTimings: false,
     },
     {
-      phase: 'SEMIFINALS & GRAND FINALS',
-      dateLabel: TOURNAMENT_DATE_LABEL,
-      timeLabel: 'To be announced',
-      details: 'Featured clash streamed live on the Velom Visuals YouTube channel.',
+      phase: 'DAY 3 — MATCHES & FINALS',
+      dateLabel: '27 DEC 2026',
+      timeLabel: '20 matches + Finals',
+      details:
+        '20 matches scheduled. Quarter Final, Semi Final, and Final will be played on 27th December.',
       status: 'tba',
-      followMatchDay: true,
-      followMatchTimings: true,
+      followMatchDay: false,
+      followMatchTimings: false,
     },
   ] satisfies ScheduleItem[],
 
@@ -271,6 +275,7 @@ export const EVENT_CONFIG = {
 
   rules: [
     'Only registered players allowed.',
+    'No PC players are allowed.',
     'No hacks, cheats or scripts.',
     'No bug abuse.',
     'No team switching.',

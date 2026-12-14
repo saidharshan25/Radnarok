@@ -41,7 +41,7 @@ export function HeroSection() {
         <div className="hero-grid grid items-center gap-9 sm:gap-12 lg:grid-cols-12 lg:gap-10">
           <div className="hero-copy lg:col-span-7">
             <Badge variant="neutral">
-              <span className="h-1.5 w-1.5 rounded-full bg-[#FF5A1F]" />
+              <span className="h-1.5 w-1.5 rounded-full bg-[#FFBA00]" />
               {EVENT_CONFIG.brand.presenterShort} presents
             </Badge>
 
@@ -50,8 +50,8 @@ export function HeroSection() {
             </h1>
 
             <div className="hero-subtitle mt-3 flex items-center gap-3">
-              <span className="h-px w-8 shrink-0 bg-[#FF5A1F] sm:w-9" />
-              <p className="font-heading text-[11px] font-semibold tracking-[0.22em] text-[#FFE600] uppercase sm:text-base sm:tracking-[0.3em]">
+              <span className="h-px w-8 shrink-0 bg-[#FFBA00] sm:w-9" />
+              <p className="font-heading text-[11px] font-semibold tracking-[0.22em] text-[#FFD34D] uppercase sm:text-base sm:tracking-[0.3em]">
                 {EVENT_CONFIG.tournament.subtitle}
               </p>
             </div>
@@ -62,11 +62,11 @@ export function HeroSection() {
 
             <div className="hero-chips mt-5 flex flex-wrap gap-x-5 gap-y-2 text-[13px] text-zinc-400 sm:mt-6 sm:gap-x-6 sm:text-sm">
               <span className="inline-flex items-center gap-2">
-                <Trophy className="h-4 w-4 shrink-0 text-[#FFE600]" />
+                <Trophy className="h-4 w-4 shrink-0 text-[#FFD34D]" />
                 {EVENT_CONFIG.tournament.prizePoolDisplay} prize pool
               </span>
               <span className="inline-flex items-center gap-2">
-                <Users className="h-4 w-4 shrink-0 text-[#FF5A1F]" />
+                <Users className="h-4 w-4 shrink-0 text-[#FFBA00]" />
                 {EVENT_CONFIG.tournament.matchFormat.mode} ({EVENT_CONFIG.tournament.matchFormat.teamSize}) · 4 + 1 sub
               </span>
               <span className="inline-flex items-center gap-2">
@@ -92,7 +92,7 @@ export function HeroSection() {
           </div>
 
           <div className="hero-aside lg:col-span-5">
-            <div className="hero-card rounded-2xl border border-white/10 bg-[#0B0D12]/90 p-4 shadow-[0_30px_80px_-40px_rgba(0,0,0,0.95)] sm:p-6">
+            <div className="hero-card rounded-2xl border border-white/10 bg-[#0A0A0A]/90 p-4 shadow-[0_30px_80px_-40px_rgba(0,0,0,0.95)] sm:p-6">
               <div className="flex items-center justify-between gap-3">
                 <span className="text-[10px] font-semibold tracking-[0.16em] text-zinc-400 uppercase sm:text-[11px]">
                   Registration closes
@@ -110,7 +110,7 @@ export function HeroSection() {
                     <span className="text-[13px] text-muted sm:text-sm">{fact.label}</span>
                     <span
                       className={`text-[13px] font-semibold sm:text-sm ${
-                        fact.accent ? 'text-[#FFE600]' : 'text-white'
+                        fact.accent ? 'text-[#FFD34D]' : 'text-white'
                       }`}
                     >
                       {fact.value}

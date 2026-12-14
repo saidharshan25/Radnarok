@@ -54,7 +54,7 @@ export function StickyRegisterButton({ to = '/register', deadline }: StickyRegis
 
   return (
     <div
-      className="fixed inset-x-0 bottom-0 z-40 border-t border-white/10 bg-[#08090C] sm:hidden"
+      className="fixed inset-x-0 bottom-0 z-40 border-t border-white/10 bg-[#0A0A0A] sm:hidden"
       style={{ paddingBottom: 'calc(var(--safe-bottom) + 0.5rem)' }}
     >
       <div className="flex items-center justify-between gap-3 px-4 pt-2.5">

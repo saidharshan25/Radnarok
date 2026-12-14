@@ -45,7 +45,7 @@ export function NotFoundPage() {
                 Return home
               </NeonButton>
               <NeonButton to="/register" variant="primary" size="md">
-                <Zap className="h-4 w-4 fill-[#08090C]" />
+                <Zap className="h-4 w-4 fill-[#0A0A0A]" />
                 Register squad
               </NeonButton>
             </div>

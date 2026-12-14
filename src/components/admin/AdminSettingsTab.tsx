@@ -168,7 +168,7 @@ export function AdminSettingsTab({ settings, onSaveSettings }: AdminSettingsTabP
             type="checkbox"
             checked={registrationOpen}
             onChange={(e) => setRegistrationOpen(e.target.checked)}
-            className="h-5 w-5 accent-[#FF5A1F]"
+            className="h-5 w-5 accent-[#FFBA00]"
           />
         </label>
 

@@ -23,7 +23,7 @@ export function PaymentPendingPage() {
         />
 
         <Card glow="yellow" className="relative z-20 max-w-lg p-7 text-center sm:p-10">
-          <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full border border-[#FFE600]/30 bg-[#FFE600]/10 text-[#FFE600]">
+          <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full border border-[#FFD34D]/30 bg-[#FFD34D]/10 text-[#FFD34D]">
             <Clock className="h-7 w-7" />
           </div>
 

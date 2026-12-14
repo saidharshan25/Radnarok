@@ -9,21 +9,21 @@
   --font-ui: "Inter", system-ui, sans-serif;
   --font-body: "Inter", system-ui, sans-serif;
 
-  /* Palette */
-  --color-void: #08090c;
-  --color-ember: #ff5a1f;
-  --color-volt: #ffe600;
-  --color-frost: #1ad1ff;
-  --color-obsidian: #0f1116;
-  --color-ash: #171a21;
-  --color-muted: #91919c;
-  --color-muted-dim: #7c7c86;
+  /* Palette — inspired by Free Fire India (black / white / #FFBA00 gold) */
+  --color-void: #0a0a0a;
+  --color-ember: #ffba00;
+  --color-volt: #ffd34d;
+  --color-frost: #ffffff;
+  --color-obsidian: #111111;
+  --color-ash: #1a1a1a;
+  --color-muted: #a3a3a3;
+  --color-muted-dim: #7a7a7a;
 
   /* Restrained shadows */
-  --shadow-glow-orange: 0 12px 40px -16px rgba(255, 90, 31, 0.45);
-  --shadow-glow-yellow: 0 12px 40px -16px rgba(255, 230, 0, 0.3);
-  --shadow-glow-orange-sm: 0 6px 22px -10px rgba(255, 90, 31, 0.45);
-  --shadow-glow-yellow-sm: 0 6px 22px -10px rgba(255, 230, 0, 0.35);
+  --shadow-glow-orange: 0 12px 40px -16px rgba(255, 186, 0, 0.45);
+  --shadow-glow-yellow: 0 12px 40px -16px rgba(255, 211, 77, 0.3);
+  --shadow-glow-orange-sm: 0 6px 22px -10px rgba(255, 186, 0, 0.45);
+  --shadow-glow-yellow-sm: 0 6px 22px -10px rgba(255, 211, 77, 0.35);
 }
 
 @layer base {
@@ -37,7 +37,7 @@
   }
 
   html {
-    background-color: #08090c;
+    background-color: #0a0a0a;
     color: #ffffff;
     font-family: var(--font-ui);
     scroll-behavior: smooth;
@@ -50,10 +50,10 @@
   body {
     overflow-x: hidden;
     min-height: 100svh;
-    background-color: #08090c;
+    background-color: #0a0a0a;
     background-image:
-      radial-gradient(ellipse 80% 50% at 50% -10%, rgba(255, 90, 31, 0.09), transparent 70%),
-      radial-gradient(ellipse 60% 50% at 100% 100%, rgba(26, 209, 255, 0.05), transparent 70%);
+      radial-gradient(ellipse 80% 50% at 50% -10%, rgba(255, 186, 0, 0.1), transparent 70%),
+      radial-gradient(ellipse 60% 50% at 100% 100%, rgba(255, 186, 0, 0.04), transparent 70%);
     background-attachment: fixed;
   }
 
@@ -102,12 +102,12 @@
   }
 
   ::selection {
-    background: #ff5a1f;
-    color: #08090c;
+    background: #ffba00;
+    color: #0a0a0a;
   }
 
   :focus-visible {
-    outline: 2px solid rgba(255, 90, 31, 0.9);
+    outline: 2px solid rgba(255, 186, 0, 0.9);
     outline-offset: 2px;
   }
 }
@@ -133,22 +133,22 @@
 /* Restrained glow utilities */
 .glow-orange {
   box-shadow:
-    0 0 0 1px rgba(255, 90, 31, 0.16),
-    0 18px 50px -24px rgba(255, 90, 31, 0.45);
+    0 0 0 1px rgba(255, 186, 0, 0.18),
+    0 18px 50px -24px rgba(255, 186, 0, 0.45);
 }
 
 .glow-yellow {
   box-shadow:
-    0 0 0 1px rgba(255, 230, 0, 0.14),
-    0 18px 50px -24px rgba(255, 230, 0, 0.3);
+    0 0 0 1px rgba(255, 211, 77, 0.16),
+    0 18px 50px -24px rgba(255, 211, 77, 0.3);
 }
 
 .text-glow-orange {
-  text-shadow: 0 1px 32px rgba(255, 90, 31, 0.2);
+  text-shadow: 0 1px 32px rgba(255, 186, 0, 0.2);
 }
 
 .text-glow-yellow {
-  text-shadow: 0 1px 28px rgba(255, 230, 0, 0.18);
+  text-shadow: 0 1px 28px rgba(255, 211, 77, 0.18);
 }
 
 /* Consistent form controls */
@@ -179,14 +179,14 @@
 
   .input-field:focus {
     outline: none;
-    border-color: rgba(255, 90, 31, 0.7);
+    border-color: rgba(255, 186, 0, 0.75);
     background-color: rgba(255, 255, 255, 0.05);
-    box-shadow: 0 0 0 3px rgba(255, 90, 31, 0.12);
+    box-shadow: 0 0 0 3px rgba(255, 186, 0, 0.12);
   }
 
   /* Programmatic focus (validation) and keyboard focus both need a visible ring. */
   .input-field:focus-visible {
-    outline: 2px solid rgba(255, 90, 31, 0.9);
+    outline: 2px solid rgba(255, 186, 0, 0.9);
     outline-offset: 2px;
   }
 

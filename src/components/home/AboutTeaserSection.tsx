@@ -7,7 +7,7 @@ export function AboutTeaserSection() {
     <section id="about-teaser" className="relative z-20 py-10 sm:py-14">
       <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
         <ScrollReveal>
-          <Card className="bg-gradient-to-br from-[#0F1116] via-[#0C0E13] to-[#140D09] p-6 sm:p-10">
+          <Card className="bg-gradient-to-br from-[#111111] via-[#0C0E13] to-[#140D09] p-6 sm:p-10">
             <div className="grid items-center gap-8 lg:grid-cols-12">
               <div className="lg:col-span-8">
                 <SectionHeading

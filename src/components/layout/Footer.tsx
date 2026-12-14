@@ -37,7 +37,7 @@ export function Footer() {
               <div className="font-display text-2xl tracking-[0.08em] text-white">
                 {EVENT_CONFIG.tournament.title}
               </div>
-              <div className="mt-1 text-[11px] font-semibold tracking-[0.18em] text-[#FF5A1F] uppercase">
+              <div className="mt-1 text-[11px] font-semibold tracking-[0.18em] text-[#FFBA00] uppercase">
                 {EVENT_CONFIG.tournament.subtitle}
               </div>
             </Link>
@@ -55,7 +55,7 @@ export function Footer() {
               rel="noopener noreferrer"
               className="mt-2 inline-flex min-h-[44px] items-center gap-2 text-xs font-medium text-zinc-400 transition-colors hover:text-white"
             >
-              <Globe className="h-3.5 w-3.5 text-[#FF5A1F]" />
+              <Globe className="h-3.5 w-3.5 text-[#FFBA00]" />
               {EVENT_CONFIG.brand.domain}
               <ArrowUpRight className="h-3 w-3" />
             </a>

@@ -29,10 +29,10 @@ export class ErrorBoundary extends Component<{ children: ReactNode }, State> {
   render() {
     if (this.state.hasError) {
       return (
-        <div className="flex min-h-screen items-center justify-center bg-[#08090C] px-4 text-center text-white">
-          <div className="max-w-md rounded-2xl border border-white/10 bg-[#0F1116] p-8 shadow-[0_24px_60px_-30px_rgba(0,0,0,0.9)]">
-            <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full border border-[#FFE600]/30 bg-[#FFE600]/10">
-              <AlertTriangle className="h-6 w-6 text-[#FFE600]" />
+        <div className="flex min-h-screen items-center justify-center bg-[#0A0A0A] px-4 text-center text-white">
+          <div className="max-w-md rounded-2xl border border-white/10 bg-[#111111] p-8 shadow-[0_24px_60px_-30px_rgba(0,0,0,0.9)]">
+            <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full border border-[#FFD34D]/30 bg-[#FFD34D]/10">
+              <AlertTriangle className="h-6 w-6 text-[#FFD34D]" />
             </div>
             <div className="mt-4 inline-flex items-center rounded-full border border-white/10 bg-white/[0.04] px-3 py-1 text-[10px] font-semibold tracking-[0.14em] text-zinc-300 uppercase">
               500 · Something went wrong
@@ -48,7 +48,7 @@ export class ErrorBoundary extends Component<{ children: ReactNode }, State> {
               <button
                 type="button"
                 onClick={this.handleRetry}
-                className="inline-flex h-11 items-center gap-2 rounded-lg bg-[#FF5A1F] px-5 text-xs font-semibold tracking-[0.06em] text-[#08090C] uppercase transition-colors hover:bg-[#ff7040]"
+                className="inline-flex h-11 items-center gap-2 rounded-lg bg-[#FFBA00] px-5 text-xs font-semibold tracking-[0.06em] text-[#0A0A0A] uppercase transition-colors hover:bg-[#E0A300]"
               >
                 <RefreshCw className="h-4 w-4" />
                 Retry

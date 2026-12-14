@@ -273,7 +273,7 @@ export function StatusPage() {
 
         <div className="relative z-20 mx-auto max-w-2xl px-4 sm:px-6">
           <Badge variant="neutral">
-            <span className="h-1.5 w-1.5 rounded-full bg-[#FF5A1F]" />
+            <span className="h-1.5 w-1.5 rounded-full bg-[#FFBA00]" />
             Captain login
           </Badge>
 
@@ -300,7 +300,7 @@ export function StatusPage() {
                 >
                   Squad code
                 </label>
-                <div className="input-field flex items-center gap-2 px-3.5 focus-within:border-[#FF5A1F]/70 focus-within:bg-white/[0.05]">
+                <div className="input-field flex items-center gap-2 px-3.5 focus-within:border-[#FFBA00]/70 focus-within:bg-white/[0.05]">
                   <Search className="h-4 w-4 shrink-0 text-muted" />
                   <input
                     id="squad-code"
@@ -320,7 +320,7 @@ export function StatusPage() {
                 >
                   Captain phone number
                 </label>
-                <div className="input-field flex items-center gap-2 px-3.5 focus-within:border-[#FF5A1F]/70 focus-within:bg-white/[0.05]">
+                <div className="input-field flex items-center gap-2 px-3.5 focus-within:border-[#FFBA00]/70 focus-within:bg-white/[0.05]">
                   <Phone className="h-4 w-4 shrink-0 text-muted" />
                   <input
                     id="captain-phone"
@@ -471,7 +471,7 @@ export function StatusPage() {
                     className="rounded-lg border border-white/[0.07] bg-white/[0.02] px-3.5 py-3"
                   >
                     <div className="flex items-center justify-between text-[10px] font-medium tracking-[0.1em] uppercase">
-                      <span className={p.role === 'substitute' ? 'text-[#FFE600]' : 'text-muted'}>
+                      <span className={p.role === 'substitute' ? 'text-[#FFD34D]' : 'text-muted'}>
                         {p.role === 'substitute' ? 'Substitute' : `Player ${idx + 1}`}
                       </span>
                       {p.mobile && (
@@ -486,7 +486,7 @@ export function StatusPage() {
               <div className="space-y-3 border-t border-white/[0.07] pt-4">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <h3 className="font-heading inline-flex items-center gap-2 text-sm font-semibold text-white">
-                    <Swords className="h-4 w-4 text-[#FF5A1F]" />
+                    <Swords className="h-4 w-4 text-[#FFBA00]" />
                     Your fixtures
                   </h3>
                   <Link
@@ -580,7 +580,7 @@ export function StatusPage() {
                                 href={m.stream_url}
                                 target="_blank"
                                 rel="noopener noreferrer"
-                                className="inline-flex items-center gap-1 text-[#7DE3FF] hover:underline"
+                                className="inline-flex items-center gap-1 text-[#FFD34D] hover:underline"
                               >
                                 <Tv className="h-3.5 w-3.5" />
                                 Watch

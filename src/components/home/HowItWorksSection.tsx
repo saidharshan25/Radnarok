@@ -22,7 +22,7 @@ export function HowItWorksSection() {
             <ScrollReveal key={item.step} delay={idx * 0.06}>
               <Card className="flex h-full flex-col">
                 <div className="flex items-center justify-between">
-                  <span className="flex h-9 w-9 items-center justify-center rounded-full border border-white/10 bg-white/[0.03] font-heading text-sm font-semibold text-[#FF5A1F]">
+                  <span className="flex h-9 w-9 items-center justify-center rounded-full border border-white/10 bg-white/[0.03] font-heading text-sm font-semibold text-[#FFBA00]">
                     {item.step}
                   </span>
                   {idx < EVENT_CONFIG.howItWorks.length - 1 && (

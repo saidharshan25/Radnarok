@@ -672,7 +672,7 @@ export function AdminPage() {
 
           {checkingAuth ? (
             <div className="flex items-center justify-center py-24 text-sm text-muted">
-              <Loader2 className="mr-2 h-4 w-4 animate-spin text-[#FF5A1F]" />
+              <Loader2 className="mr-2 h-4 w-4 animate-spin text-[#FFBA00]" />
               Verifying admin session…
             </div>
           ) : !session ? (
@@ -689,7 +689,7 @@ export function AdminPage() {
               {sessionExpired && (
                 <div
                   role="alert"
-                  className="mt-4 rounded-lg border border-[#FFE600]/30 bg-[#FFE600]/10 p-3 text-xs text-amber-100"
+                  className="mt-4 rounded-lg border border-[#FFD34D]/30 bg-[#FFD34D]/10 p-3 text-xs text-amber-100"
                 >
                   Your session expired. Please sign in again.
                 </div>
@@ -752,7 +752,7 @@ export function AdminPage() {
                       onClick={() => setActiveTab(key)}
                       className={`inline-flex shrink-0 items-center gap-2 rounded-lg px-4 py-2.5 text-[11px] font-semibold tracking-[0.06em] uppercase transition ${
                         active
-                          ? 'bg-[#FF5A1F] text-[#08090C]'
+                          ? 'bg-[#FFBA00] text-[#0A0A0A]'
                           : 'border border-white/10 bg-white/[0.03] text-zinc-400 hover:border-white/20 hover:text-white'
                       }`}
                     >

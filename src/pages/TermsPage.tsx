@@ -93,11 +93,11 @@ export function TermsPage() {
 
       <section className="relative z-20 py-16 sm:py-24">
         <div className="mx-auto max-w-4xl space-y-6 px-4 sm:px-6 lg:px-8">
-          <div className="flex items-start gap-3 rounded-xl border border-[#FFE600]/25 bg-[#FFE600]/[0.06] p-4 text-xs leading-relaxed text-amber-100 sm:text-sm">
-            <FileWarning className="mt-0.5 h-4 w-4 shrink-0 text-[#FFE600]" />
+          <div className="flex items-start gap-3 rounded-xl border border-[#FFD34D]/25 bg-[#FFD34D]/[0.06] p-4 text-xs leading-relaxed text-amber-100 sm:text-sm">
+            <FileWarning className="mt-0.5 h-4 w-4 shrink-0 text-[#FFD34D]" />
             <div>
               <strong>DRAFT – to be reviewed by Velom Visuals.</strong> Placeholders marked with{' '}
-              <code className="rounded bg-black/30 px-1 py-0.5 text-[#FFE600]">[TODO]</code> must
+              <code className="rounded bg-black/30 px-1 py-0.5 text-[#FFD34D]">[TODO]</code> must
               be finalized before opening public registration. Last updated:{' '}
               <strong>{EVENT_CONFIG.legalLastUpdated}</strong>.
             </div>
@@ -117,7 +117,7 @@ export function TermsPage() {
                 <ul className="space-y-2 text-sm leading-relaxed text-zinc-300">
                   {sec.items.map((item, idx) => (
                     <li key={idx} className="flex items-start gap-2.5">
-                      <span className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-[#FF5A1F]" />
+                      <span className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-[#FFBA00]" />
                       <span>{item}</span>
                     </li>
                   ))}

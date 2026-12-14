@@ -23,7 +23,7 @@ export function MaintenancePage() {
         />
 
         <Card glow="orange" className="relative z-20 max-w-lg p-7 text-center sm:p-10">
-          <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full border border-[#FF5A1F]/35 bg-[#FF5A1F]/15 text-[#FF8A5C]">
+          <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full border border-[#FFBA00]/35 bg-[#FFBA00]/15 text-[#E8A800]">
             <Wrench className="h-7 w-7" />
           </div>
 

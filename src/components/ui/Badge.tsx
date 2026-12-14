@@ -9,9 +9,9 @@ interface BadgeProps {
 }
 
 const BADGE_CLASSES: Record<BadgeVariant, string> = {
-  orange: 'border-[#FF5A1F]/30 bg-[#FF5A1F]/10 text-[#FF8A5C]',
-  yellow: 'border-[#FFE600]/25 bg-[#FFE600]/10 text-[#FFE600]',
-  frost: 'border-[#1AD1FF]/25 bg-[#1AD1FF]/10 text-[#7DE3FF]',
+  orange: 'border-[#FFBA00]/35 bg-[#FFBA00]/10 text-[#FFBA00]',
+  yellow: 'border-[#FFD34D]/35 bg-[#FFD34D]/10 text-[#FFD34D]',
+  frost: 'border-white/20 bg-white/[0.06] text-zinc-100',
   neutral: 'border-white/10 bg-white/[0.04] text-zinc-300',
   live: 'border-emerald-400/25 bg-emerald-400/10 text-emerald-300',
 };

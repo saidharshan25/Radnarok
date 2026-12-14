@@ -102,7 +102,7 @@ export function AdminAnnouncementsTab({
                 type="checkbox"
                 checked={pinned}
                 onChange={(e) => setPinned(e.target.checked)}
-                className="h-4 w-4 accent-[#FF5A1F]"
+                className="h-4 w-4 accent-[#FFBA00]"
               />
               Pin to top of live arena feed
             </label>

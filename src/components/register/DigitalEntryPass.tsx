@@ -33,7 +33,7 @@ export function DigitalEntryPass({ squadCode, squadName, players }: DigitalEntry
       margin: 1,
       color: {
         dark: '#0A0A0B',
-        light: '#FFE600',
+        light: '#FFD34D',
       },
     })
       .then((dataUrl) => {
@@ -71,22 +71,22 @@ export function DigitalEntryPass({ squadCode, squadName, players }: DigitalEntry
       {/* Capturable Digital Entry Pass */}
       <div
         ref={passRef}
-        className="relative overflow-hidden rounded-2xl border border-[#FF5A1F]/40 bg-[#08090C] p-6 shadow-[0_24px_60px_-30px_rgba(0,0,0,0.9)] sm:p-8"
+        className="relative overflow-hidden rounded-2xl border border-[#FFBA00]/40 bg-[#0A0A0A] p-6 shadow-[0_24px_60px_-30px_rgba(0,0,0,0.9)] sm:p-8"
         style={{
           backgroundImage:
-            'radial-gradient(circle at 85% 15%, rgba(255, 90, 31, 0.24), transparent 45%), radial-gradient(circle at 15% 85%, rgba(26, 209, 255, 0.16), transparent 50%)',
+            'radial-gradient(circle at 85% 15%, rgba(255, 186, 0, 0.24), transparent 45%), radial-gradient(circle at 15% 85%, rgba(255, 255, 255, 0.16), transparent 50%)',
         }}
       >
         <div className="flex flex-wrap items-start justify-between gap-4 border-b border-white/10 pb-5">
           <div>
             <div className="inline-flex items-center gap-1.5 text-[10px] font-semibold tracking-[0.16em] text-zinc-400 uppercase">
-              <Flame className="h-3.5 w-3.5 text-[#FF5A1F]" />
+              <Flame className="h-3.5 w-3.5 text-[#FFBA00]" />
               {EVENT_CONFIG.brand.presenterShort} · Official entry pass
             </div>
             <div className="font-display mt-2 text-4xl leading-none tracking-[0.04em] text-white sm:text-5xl">
               {EVENT_CONFIG.tournament.title}
             </div>
-            <div className="font-heading mt-1.5 text-sm font-medium tracking-[0.12em] text-[#FF8A5C] uppercase">
+            <div className="font-heading mt-1.5 text-sm font-medium tracking-[0.12em] text-[#E8A800] uppercase">
               {EVENT_CONFIG.tournament.subtitle} · {EVENT_CONFIG.tournament.mode}
             </div>
           </div>
@@ -95,7 +95,7 @@ export function DigitalEntryPass({ squadCode, squadName, players }: DigitalEntry
             <div className="text-[10px] font-medium tracking-[0.14em] text-muted uppercase">
               Squad code
             </div>
-            <div className="font-stat mt-0.5 text-3xl tracking-wide text-[#FFE600]">
+            <div className="font-stat mt-0.5 text-3xl tracking-wide text-[#FFD34D]">
               {squadCode}
             </div>
           </div>
@@ -119,7 +119,7 @@ export function DigitalEntryPass({ squadCode, squadName, players }: DigitalEntry
                   className="rounded-lg border border-white/[0.07] bg-white/[0.02] px-3 py-2"
                 >
                   <div className="text-[10px] font-medium tracking-[0.1em] uppercase">
-                    <span className={p.role === 'substitute' ? 'text-[#FFE600]' : 'text-muted'}>
+                    <span className={p.role === 'substitute' ? 'text-[#FFD34D]' : 'text-muted'}>
                       {p.role === 'substitute' ? 'Sub' : `Player ${idx + 1}`}
                     </span>
                   </div>
@@ -150,7 +150,7 @@ export function DigitalEntryPass({ squadCode, squadName, players }: DigitalEntry
             </div>
             <a
               href={statusUrl}
-              className="mt-1 inline-flex min-h-[44px] items-center gap-1.5 text-[11px] font-medium text-[#7DE3FF] underline underline-offset-2"
+              className="mt-1 inline-flex min-h-[44px] items-center gap-1.5 text-[11px] font-medium text-[#FFD34D] underline underline-offset-2"
             >
               Or open status page
             </a>

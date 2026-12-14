@@ -251,7 +251,7 @@ export function AdminFixturesTab({
                       type="button"
                       disabled={savingId === m.id}
                       onClick={() => handleSaveMatch(m)}
-                      className="inline-flex items-center gap-1.5 rounded-md bg-[#FFE600] px-3.5 py-1.5 text-xs font-semibold text-[#08090C] transition hover:brightness-105"
+                      className="inline-flex items-center gap-1.5 rounded-md bg-[#FFD34D] px-3.5 py-1.5 text-xs font-semibold text-[#0A0A0A] transition hover:brightness-105"
                     >
                       <Save className="h-3.5 w-3.5" />
                       {savingId === m.id ? 'Saving…' : 'Save changes'}
@@ -326,7 +326,7 @@ export function AdminFixturesTab({
                         status: e.target.value ? 'completed' : merged.status,
                       })
                     }
-                    className="input-field text-xs text-[#FFE600]"
+                    className="input-field text-xs text-[#FFD34D]"
                   >
                     <option value="">-- Pending Result --</option>
                     {confirmedSquads
@@ -374,7 +374,7 @@ export function AdminFixturesTab({
                   <input
                     value={merged.room_id ?? ''}
                     onChange={(e) => setField(m.id, { room_id: e.target.value || null })}
-                    className="input-field font-mono text-xs text-[#FFE600]"
+                    className="input-field font-mono text-xs text-[#FFD34D]"
                   />
                 </div>
 

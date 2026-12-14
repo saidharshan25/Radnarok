@@ -277,7 +277,7 @@ export function AdminPaymentsTab({
         <Card className="border-amber-500/30 p-0">
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/[0.07] bg-amber-500/[0.07] px-5 py-4">
             <div className="flex items-center gap-2 text-[11px] font-medium tracking-[0.1em] text-amber-200 uppercase">
-              <AlertTriangle className="h-4 w-4 text-[#FFE600]" />
+              <AlertTriangle className="h-4 w-4 text-[#FFD34D]" />
               Orphan &amp; Needs refund payments ({unresolvedOrphans.length} unresolved)
             </div>
             <span className="text-xs text-amber-100/80">
@@ -296,7 +296,7 @@ export function AdminPaymentsTab({
                 >
                   <div className="space-y-1">
                     <div className="flex flex-wrap items-center gap-2">
-                      <span className="font-mono text-xs font-semibold text-[#FFE600]">
+                      <span className="font-mono text-xs font-semibold text-[#FFD34D]">
                         {op.razorpay_payment_id}
                       </span>
                       {needsRefund && <Badge variant="orange">Needs refund</Badge>}
@@ -356,7 +356,7 @@ export function AdminPaymentsTab({
       <Card className="p-0">
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/[0.07] px-5 py-4">
           <div className="flex items-center gap-2 text-[11px] font-medium tracking-[0.1em] text-zinc-300 uppercase">
-            <Clock className="h-4 w-4 text-[#FFE600]" />
+            <Clock className="h-4 w-4 text-[#FFD34D]" />
             Pending verification ({pendingPayments.length})
           </div>
           <span className="text-xs text-muted">
@@ -399,7 +399,7 @@ export function AdminPaymentsTab({
                           <button
                             type="button"
                             onClick={() => void handleCopy(sq.squad_code, `sq-${p.id}`)}
-                            className="inline-flex items-center gap-1 rounded-md border border-[#FFE600]/30 bg-[#FFE600]/10 px-2 py-0.5 font-mono text-xs font-semibold text-[#FFE600] hover:bg-[#FFE600]/20"
+                            className="inline-flex items-center gap-1 rounded-md border border-[#FFD34D]/30 bg-[#FFD34D]/10 px-2 py-0.5 font-mono text-xs font-semibold text-[#FFD34D] hover:bg-[#FFD34D]/20"
                           >
                             {sq.squad_code}
                             <Copy className="h-3 w-3" />
@@ -555,7 +555,7 @@ export function AdminPaymentsTab({
                                 [p.id]: e.target.checked,
                               }))
                             }
-                            className="h-4 w-4 accent-[#FFE600]"
+                            className="h-4 w-4 accent-[#FFD34D]"
                           />
                           <span>Confirm anyway</span>
                         </label>
@@ -625,7 +625,7 @@ export function AdminPaymentsTab({
                   onClick={() => setStatusFilter(tab)}
                   className={`rounded-md px-2.5 py-1 capitalize transition ${
                     statusFilter === tab
-                      ? 'bg-[#FF5A1F] font-semibold text-[#08090C]'
+                      ? 'bg-[#FFBA00] font-semibold text-[#0A0A0A]'
                       : 'text-zinc-300 hover:text-white'
                   }`}
                 >
@@ -690,7 +690,7 @@ export function AdminPaymentsTab({
                       {p.utr || p.razorpay_payment_id || '—'}
                     </td>
                     <td className="px-4 py-3 text-zinc-400">{p.payer_note || '—'}</td>
-                    <td className="px-4 py-3 font-medium text-[#FFE600]">
+                    <td className="px-4 py-3 font-medium text-[#FFD34D]">
                       ₹{Math.round((p.amount || 0) / 100)}
                       {received !== null && received !== Math.round((p.amount || 0) / 100) && (
                         <div className="text-[11px] text-amber-300">Recd ₹{received}</div>

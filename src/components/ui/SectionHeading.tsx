@@ -25,7 +25,7 @@ export function SectionHeading({
     <div className={`${centered ? 'mx-auto max-w-2xl text-center' : ''} ${className}`}>
       {eyebrow && (
         <div
-          className={`inline-flex items-center gap-2 text-[11px] font-semibold tracking-[0.18em] text-[#FF5A1F] uppercase ${
+          className={`inline-flex items-center gap-2 text-[11px] font-semibold tracking-[0.18em] text-[#FFBA00] uppercase ${
             centered ? 'justify-center' : ''
           }`}
         >
@@ -36,7 +36,7 @@ export function SectionHeading({
 
       <h2 className="font-heading mt-3 text-3xl leading-[1.1] font-semibold tracking-[-0.025em] text-white sm:text-4xl lg:text-[2.75rem]">
         {title}{' '}
-        {highlight && <span className="text-[#FF5A1F]">{highlight}</span>}
+        {highlight && <span className="text-[#FFBA00]">{highlight}</span>}
       </h2>
 
       {subtitle && (

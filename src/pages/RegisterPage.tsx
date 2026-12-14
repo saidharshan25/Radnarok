@@ -800,7 +800,7 @@ export function RegisterPage() {
               <button
                 type="button"
                 onClick={handleCopyCaptainToPlayer1}
-                className="-my-1 inline-flex min-h-[36px] items-center rounded-md border border-[#FFE600]/25 bg-[#FFE600]/[0.06] px-2.5 py-1 text-[11px] font-medium text-[#FFE600] transition-colors hover:bg-[#FFE600]/15"
+                className="-my-1 inline-flex min-h-[36px] items-center rounded-md border border-[#FFD34D]/25 bg-[#FFD34D]/[0.06] px-2.5 py-1 text-[11px] font-medium text-[#FFD34D] transition-colors hover:bg-[#FFD34D]/15"
               >
                 Same as captain
               </button>
@@ -1074,7 +1074,7 @@ export function RegisterPage() {
             <>
               <div className="mb-6">
                 <Badge variant="neutral">
-                  <span className="h-1.5 w-1.5 rounded-full bg-[#FF5A1F]" />
+                  <span className="h-1.5 w-1.5 rounded-full bg-[#FFBA00]" />
                   Entry fee {EVENT_CONFIG.tournament.entryFeeDisplay} · Match day{' '}
                   {formatMatchDayShort(eventSettings.tournamentStartAt)} · Closes{' '}
                   {formatDeadlineShort(eventSettings.deadline)}
@@ -1089,7 +1089,7 @@ export function RegisterPage() {
               </div>
 
               {/* Progress Bar */}
-              <div className="mb-6 rounded-xl border border-white/[0.07] bg-[#0F1116] p-4 sm:mb-7">
+              <div className="mb-6 rounded-xl border border-white/[0.07] bg-[#111111] p-4 sm:mb-7">
                 <div className="grid grid-cols-4 gap-1.5 sm:gap-2">
                   {STEP_LABELS.map((label, idx) => {
                     const num = (idx + 1) as 1 | 2 | 3 | 4;
@@ -1104,9 +1104,9 @@ export function RegisterPage() {
                         <div
                           className={`mx-auto flex h-8 w-8 items-center justify-center rounded-full text-xs font-semibold transition ${
                             active
-                              ? 'bg-[#FF5A1F] text-[#08090C]'
+                              ? 'bg-[#FFBA00] text-[#0A0A0A]'
                               : done
-                                ? 'bg-[#FFE600] text-[#08090C]'
+                                ? 'bg-[#FFD34D] text-[#0A0A0A]'
                                 : 'border border-white/10 bg-white/[0.03] text-muted'
                           }`}
                         >
@@ -1125,7 +1125,7 @@ export function RegisterPage() {
                 </div>
                 <div className="mt-3 h-1 w-full overflow-hidden rounded-full bg-white/[0.07]">
                   <div
-                    className="h-full rounded-full bg-[#FF5A1F] transition-all duration-300"
+                    className="h-full rounded-full bg-[#FFBA00] transition-all duration-300"
                     style={{ width: `${(step / 4) * 100}%` }}
                   />
                 </div>
@@ -1151,8 +1151,8 @@ export function RegisterPage() {
                   </h2>
 
                   {draftRestored && (
-                    <div className="flex items-start gap-2 rounded-lg border border-[#1AD1FF]/20 bg-[#1AD1FF]/[0.06] px-3 py-2 text-[11px] leading-relaxed text-[#a8e9ff]">
-                      <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#1AD1FF]" />
+                    <div className="flex items-start gap-2 rounded-lg border border-[#FFFFFF]/20 bg-[#FFFFFF]/[0.06] px-3 py-2 text-[11px] leading-relaxed text-[#a8e9ff]">
+                      <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#FFFFFF]" />
                       <span className="flex-1">
                         Saved draft restored for this browser session (cleared automatically once
                         confirmed).
@@ -1280,7 +1280,7 @@ export function RegisterPage() {
                         <button
                           type="button"
                           onClick={() => setSameAsPhone((prev) => !prev)}
-                          className="-my-2 inline-flex min-h-[44px] items-center px-1 text-[11px] font-medium text-[#FFE600] underline underline-offset-2"
+                          className="-my-2 inline-flex min-h-[44px] items-center px-1 text-[11px] font-medium text-[#FFD34D] underline underline-offset-2"
                         >
                           {sameAsPhone ? 'Use different number' : 'Same as phone'}
                         </button>
@@ -1477,7 +1477,7 @@ export function RegisterPage() {
                       {activeSubIncluded && (
                         <div className="rounded-lg border border-white/[0.06] bg-white/[0.02] px-3 py-2.5 text-sm text-zinc-200 sm:col-span-2">
                           <div>
-                            <span className="text-[11px] font-medium text-[#FFE600]">SUB</span>{' '}
+                            <span className="text-[11px] font-medium text-[#FFD34D]">SUB</span>{' '}
                             <strong className="text-white">{substitute.name.trim()}</strong>
                           </div>
                           <div className="mt-1 flex flex-wrap gap-x-4 text-xs">
@@ -1500,7 +1500,7 @@ export function RegisterPage() {
                         type="checkbox"
                         checked={agreeRules}
                         onChange={(e) => setAgreeRules(e.target.checked)}
-                        className="mt-1 h-5 w-5 shrink-0 accent-[#FF5A1F]"
+                        className="mt-1 h-5 w-5 shrink-0 accent-[#FFBA00]"
                       />
                       <span>
                         I agree to the{' '}
@@ -1551,7 +1551,7 @@ export function RegisterPage() {
                         type="checkbox"
                         checked={confirmAge}
                         onChange={(e) => setConfirmAge(e.target.checked)}
-                        className="mt-1 h-5 w-5 shrink-0 accent-[#FF5A1F]"
+                        className="mt-1 h-5 w-5 shrink-0 accent-[#FFBA00]"
                       />
                       <span>
                         I confirm all registered players meet tournament age guidelines and play on
@@ -1565,7 +1565,7 @@ export function RegisterPage() {
                         type="checkbox"
                         checked={confirmPlayerConsent}
                         onChange={(e) => setConfirmPlayerConsent(e.target.checked)}
-                        className="mt-1 h-5 w-5 shrink-0 accent-[#FF5A1F]"
+                        className="mt-1 h-5 w-5 shrink-0 accent-[#FFBA00]"
                       />
                       <span>
                         I have the permission of each player to share their name, mobile number and
@@ -1636,7 +1636,7 @@ export function RegisterPage() {
                       <span className="text-[11px] font-semibold tracking-[0.1em] text-muted uppercase">
                         Total entry fee
                       </span>
-                      <span className="font-stat text-4xl text-[#FFE600]">
+                      <span className="font-stat text-4xl text-[#FFD34D]">
                         {EVENT_CONFIG.tournament.entryFeeDisplay}
                       </span>
                     </div>
@@ -1644,16 +1644,16 @@ export function RegisterPage() {
 
                   {upiUnderReview && createdSquadCode ? (
                     <div className="space-y-5">
-                      <div className="rounded-xl border border-[#FFE600]/25 bg-[#FFE600]/[0.06] p-5">
+                      <div className="rounded-xl border border-[#FFD34D]/25 bg-[#FFD34D]/[0.06] p-5">
                         <div className="flex items-start gap-3">
-                          <Clock className="mt-0.5 h-5 w-5 shrink-0 text-[#FFE600]" />
+                          <Clock className="mt-0.5 h-5 w-5 shrink-0 text-[#FFD34D]" />
                           <div className="space-y-2">
                             <div className="font-heading text-base font-semibold text-white">
                               Payment under review
                             </div>
                             <p className="text-sm leading-relaxed text-zinc-200">
                               Squad Code:{' '}
-                              <span className="font-mono font-semibold text-[#FFE600]">
+                              <span className="font-mono font-semibold text-[#FFD34D]">
                                 {createdSquadCode}
                               </span>
                             </p>

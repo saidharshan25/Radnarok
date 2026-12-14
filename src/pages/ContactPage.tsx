@@ -35,7 +35,7 @@ export function ContactPage() {
 
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
             <Card className="space-y-3 p-6">
-              <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-[#FF5A1F]/15 text-[#FF5A1F]">
+              <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-[#FFBA00]/15 text-[#FFBA00]">
                 <Phone className="h-5 w-5" />
               </div>
               <div className="text-[11px] font-semibold tracking-[0.12em] text-muted uppercase">
@@ -43,7 +43,7 @@ export function ContactPage() {
               </div>
               <a
                 href={EVENT_CONFIG.contact.phoneHref}
-                className="block font-heading text-lg font-semibold text-white transition-colors hover:text-[#FFE600]"
+                className="block font-heading text-lg font-semibold text-white transition-colors hover:text-[#FFD34D]"
               >
                 {EVENT_CONFIG.contact.phoneDisplay}
               </a>
@@ -81,7 +81,7 @@ export function ContactPage() {
               </div>
               <a
                 href={EVENT_CONFIG.contact.primaryEmailHref}
-                className="block break-all font-heading text-base font-semibold text-white transition-colors hover:text-[#FFE600]"
+                className="block break-all font-heading text-base font-semibold text-white transition-colors hover:text-[#FFD34D]"
               >
                 {EVENT_CONFIG.contact.primaryEmail}
               </a>
@@ -97,7 +97,7 @@ export function ContactPage() {
               </div>
               <a
                 href={EVENT_CONFIG.contact.secondaryEmailHref}
-                className="block break-all font-heading text-base font-semibold text-white transition-colors hover:text-[#FFE600]"
+                className="block break-all font-heading text-base font-semibold text-white transition-colors hover:text-[#FFD34D]"
               >
                 {EVENT_CONFIG.contact.secondaryEmail}
               </a>
@@ -105,7 +105,7 @@ export function ContactPage() {
             </Card>
 
             <Card className="space-y-3 p-6 sm:col-span-2">
-              <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-[#1AD1FF]/15 text-[#1AD1FF]">
+              <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-[#FFFFFF]/15 text-[#FFFFFF]">
                 <Globe className="h-5 w-5" />
               </div>
               <div className="text-[11px] font-semibold tracking-[0.12em] text-muted uppercase">
@@ -115,7 +115,7 @@ export function ContactPage() {
                 href={EVENT_CONFIG.contact.websiteUrl}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex items-center gap-1.5 font-heading text-lg font-semibold text-white transition-colors hover:text-[#1AD1FF]"
+                className="inline-flex items-center gap-1.5 font-heading text-lg font-semibold text-white transition-colors hover:text-[#FFFFFF]"
               >
                 {EVENT_CONFIG.contact.websiteDisplay}
                 <ArrowUpRight className="h-4 w-4" />

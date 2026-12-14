@@ -370,9 +370,9 @@ export function LiveArenaPage() {
                   />
                 </div>
               ) : (
-                <div className="bg-gradient-to-br from-[#0B1620] via-[#0F1116] to-[#170D08] px-6 py-12 text-center sm:px-12 sm:py-16">
+                <div className="bg-gradient-to-br from-[#0B1620] via-[#111111] to-[#170D08] px-6 py-12 text-center sm:px-12 sm:py-16">
                   <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full border border-white/10 bg-white/[0.04]">
-                    <Youtube className="h-7 w-7 text-[#FF5A1F]" />
+                    <Youtube className="h-7 w-7 text-[#FFBA00]" />
                   </div>
 
                   <div className="mt-4 flex justify-center">
@@ -602,12 +602,12 @@ export function LiveArenaPage() {
                         </div>
 
                         <div className="mt-4 grid gap-3 sm:grid-cols-2">
-                          <div className="flex items-center justify-between rounded-lg border border-white/[0.08] bg-[#0B0D12] px-3.5 py-2.5">
+                          <div className="flex items-center justify-between rounded-lg border border-white/[0.08] bg-[#0A0A0A] px-3.5 py-2.5">
                             <div>
                               <div className="text-[10px] font-medium tracking-[0.1em] text-muted uppercase">
                                 Room ID
                               </div>
-                              <div className="font-mono text-base font-semibold text-[#FFE600]">
+                              <div className="font-mono text-base font-semibold text-[#FFD34D]">
                                 {cred.room_id || 'Pending'}
                               </div>
                             </div>
@@ -627,7 +627,7 @@ export function LiveArenaPage() {
                             )}
                           </div>
 
-                          <div className="flex items-center justify-between rounded-lg border border-white/[0.08] bg-[#0B0D12] px-3.5 py-2.5">
+                          <div className="flex items-center justify-between rounded-lg border border-white/[0.08] bg-[#0A0A0A] px-3.5 py-2.5">
                             <div>
                               <div className="text-[10px] font-medium tracking-[0.1em] text-muted uppercase">
                                 Password
@@ -669,7 +669,7 @@ export function LiveArenaPage() {
                 {sessionExpired && (
                   <div
                     role="alert"
-                    className="rounded-lg border border-[#FFE600]/30 bg-[#FFE600]/10 p-3.5 text-xs text-amber-100"
+                    className="rounded-lg border border-[#FFD34D]/30 bg-[#FFD34D]/10 p-3.5 text-xs text-amber-100"
                   >
                     Your captain session expired. Request a new Magic Link below to sign in again.
                   </div>

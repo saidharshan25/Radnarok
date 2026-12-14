@@ -16,13 +16,13 @@ export function EntryStripSection() {
   return (
     <section
       aria-label="Entry details"
-      className="relative z-20 border-y border-white/[0.07] bg-[#0B0D12]/70 py-7"
+      className="relative z-20 border-y border-white/[0.07] bg-[#0A0A0A]/70 py-7"
     >
       <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
         <ScrollReveal y={12}>
           <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-12 lg:items-center">
             <div className="flex items-center gap-3 lg:col-span-3">
-              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-[#FF5A1F]/10 text-[#FF5A1F]">
+              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-[#FFBA00]/10 text-[#FFBA00]">
                 <Zap className="h-5 w-5" />
               </span>
               <div>
@@ -60,7 +60,7 @@ export function EntryStripSection() {
               </div>
               <div className="mt-2.5 h-1.5 w-full overflow-hidden rounded-full bg-white/[0.07]">
                 <div
-                  className="h-full rounded-full bg-[#FF5A1F] transition-all duration-500"
+                  className="h-full rounded-full bg-[#FFBA00] transition-all duration-500"
                   style={{ width: `${pct}%` }}
                 />
               </div>

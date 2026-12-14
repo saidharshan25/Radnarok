@@ -17,10 +17,10 @@ export function FloatingWhatsAppButton() {
       target="_blank"
       rel="noopener noreferrer"
       aria-label="WhatsApp support — chat with Velom Visuals"
-      className={`fixed right-4 ${mobileBottomClass} z-40 inline-flex min-h-[44px] items-center gap-2 rounded-full border border-white/10 bg-[#0F1116]/95 py-2 pl-2 pr-4 text-xs font-medium text-white shadow-[0_16px_40px_-20px_rgba(0,0,0,0.9)] backdrop-blur-xl transition-colors hover:border-white/20 hover:bg-[#151821] sm:bottom-6 sm:right-6`}
+      className={`fixed right-4 ${mobileBottomClass} z-40 inline-flex min-h-[44px] items-center gap-2 rounded-full border border-white/10 bg-[#111111]/95 py-2 pl-2 pr-4 text-xs font-medium text-white shadow-[0_16px_40px_-20px_rgba(0,0,0,0.9)] backdrop-blur-xl transition-colors hover:border-white/20 hover:bg-[#151821] sm:bottom-6 sm:right-6`}
     >
-      <span className="flex h-8 w-8 items-center justify-center rounded-full bg-[#25D366] text-[#08090C]">
-        <MessageCircle className="h-4 w-4 fill-[#08090C]" />
+      <span className="flex h-8 w-8 items-center justify-center rounded-full bg-[#25D366] text-[#0A0A0A]">
+        <MessageCircle className="h-4 w-4 fill-[#0A0A0A]" />
       </span>
       <span className="hidden sm:inline">WhatsApp support</span>
     </a>

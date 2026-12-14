@@ -277,7 +277,7 @@ test('SEC-09: production CORS allows tournament.velomvisuals.com and Firebase Ho
   }
 });
 
-test('Tournament config & pages reflect the 12 official rules and Normal Clash Squad match format without BO1/BO3/BO5 placeholders', () => {
+test('Tournament config & pages reflect the 13 official rules and Normal Clash Squad match format without BO1/BO3/BO5 placeholders', () => {
   const root = process.cwd();
   const eventSource = fs.readFileSync(path.join(root, 'src', 'config', 'event.ts'), 'utf8');
   const rulesPageSource = fs.readFileSync(path.join(root, 'src', 'pages', 'RulesPage.tsx'), 'utf8');
@@ -299,6 +299,7 @@ test('Tournament config & pages reflect the 12 official rules and Normal Clash S
 
   const expectedRules = [
     'Only registered players allowed.',
+    'No PC players are allowed.',
     'No hacks, cheats or scripts.',
     'No bug abuse.',
     'No team switching.',

@@ -56,7 +56,7 @@ export function PageHero({
             {highlight && (
               <>
                 {' '}
-                <span className="text-[#FF5A1F]">{highlight}</span>
+                <span className="text-[#FFBA00]">{highlight}</span>
               </>
             )}
           </h1>

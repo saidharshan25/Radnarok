@@ -244,7 +244,7 @@ export function AdminSquadsTab({
             <select
               value={statusFilter}
               onChange={(e) => setStatusFilter(e.target.value as 'all' | SquadStatus)}
-              className="rounded-xl border border-white/10 bg-white/[0.03] px-3.5 py-2.5 text-xs font-medium text-white focus:border-[#FF5A1F]/70 focus:outline-none"
+              className="rounded-xl border border-white/10 bg-white/[0.03] px-3.5 py-2.5 text-xs font-medium text-white focus:border-[#FFBA00]/70 focus:outline-none"
             >
               <option value="all">All statuses ({squads.length})</option>
               <option value="confirmed">Confirmed</option>
@@ -332,7 +332,7 @@ export function AdminSquadsTab({
                           {retryingLoginId === sq.id ? (
                             <RefreshCw className="h-3 w-3 animate-spin" />
                           ) : (
-                            <AlertTriangle className="h-3 w-3 text-[#FFE600]" />
+                            <AlertTriangle className="h-3 w-3 text-[#FFD34D]" />
                           )}
                           Captain login not set up — retry
                         </button>
@@ -352,7 +352,7 @@ export function AdminSquadsTab({
                       disabled={savingId === sq.id}
                       value={sq.status}
                       onChange={(e) => handleStatusChange(sq.id, e.target.value as SquadStatus)}
-                      className="rounded-lg border border-white/10 bg-white/[0.04] px-3 py-2 text-xs font-medium text-white focus:border-[#FF5A1F]/70 focus:outline-none"
+                      className="rounded-lg border border-white/10 bg-white/[0.04] px-3 py-2 text-xs font-medium text-white focus:border-[#FFBA00]/70 focus:outline-none"
                     >
                       <option value="pending_payment">pending_payment</option>
                       <option value="confirmed">confirmed</option>
@@ -395,7 +395,7 @@ export function AdminSquadsTab({
                               <span
                                 className={
                                   p.role === 'substitute'
-                                    ? 'text-[10px] font-medium tracking-[0.08em] text-[#FFE600] uppercase'
+                                    ? 'text-[10px] font-medium tracking-[0.08em] text-[#FFD34D] uppercase'
                                     : 'text-[10px] font-medium tracking-[0.08em] text-muted uppercase'
                                 }
                               >
@@ -501,7 +501,7 @@ export function AdminSquadsTab({
                         type="button"
                         disabled={savingId === sq.id}
                         onClick={() => handleSaveNotes(sq)}
-                        className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-[#FF5A1F] px-4 py-2 text-xs font-semibold text-[#08090C] transition-colors hover:bg-[#ff7040] disabled:opacity-50"
+                        className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-[#FFBA00] px-4 py-2 text-xs font-semibold text-[#0A0A0A] transition-colors hover:bg-[#E0A300] disabled:opacity-50"
                       >
                         <Save className="h-3.5 w-3.5" />
                         Save notes

@@ -59,7 +59,7 @@ export function RulesPage() {
             <Card glow="yellow" className="mb-12 p-5 sm:p-7">
               <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/[0.07] pb-4">
                 <div className="flex items-center gap-2.5">
-                  <Crosshair className="h-4 w-4 text-[#FFE600]" />
+                  <Crosshair className="h-4 w-4 text-[#FFD34D]" />
                   <h2 className="font-heading text-xl font-semibold tracking-tight text-white sm:text-2xl">
                     Match format
                   </h2>
@@ -94,7 +94,7 @@ export function RulesPage() {
                   <div className="text-[11px] font-semibold tracking-[0.12em] text-zinc-400 uppercase">
                     Winning target
                   </div>
-                  <div className="mt-1 text-sm font-semibold text-[#FFE600]">
+                  <div className="mt-1 text-sm font-semibold text-[#FFD34D]">
                     {matchFormat.winningTarget} rounds
                   </div>
                   <div className="mt-0.5 text-xs text-zinc-400">
@@ -107,7 +107,7 @@ export function RulesPage() {
 
           <ScrollReveal>
             <SectionHeading
-              eyebrow="12 rules"
+              eyebrow="13 rules"
               title="Important"
               highlight="rules"
               subtitle="Read every rule carefully before registering or joining a custom room."
@@ -120,7 +120,7 @@ export function RulesPage() {
               <ol className="divide-y divide-white/[0.07]">
                 {EVENT_CONFIG.rules.map((rule, idx) => (
                   <li key={idx} className="flex items-start gap-4 py-3.5 first:pt-0 last:pb-0">
-                    <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-white/10 bg-white/[0.03] font-mono text-xs font-semibold text-[#FF5A1F]">
+                    <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-white/10 bg-white/[0.03] font-mono text-xs font-semibold text-[#FFBA00]">
                       {idx + 1}.
                     </span>
                     <span className="pt-0.5 text-sm leading-relaxed text-zinc-200 sm:text-base">
@@ -132,10 +132,10 @@ export function RulesPage() {
 
               <div className="mt-6 flex flex-col justify-between gap-3 border-t border-white/[0.08] pt-5 sm:flex-row sm:items-center">
                 <div className="flex items-center gap-2.5 text-sm text-zinc-300">
-                  <ShieldCheck className="h-4 w-4 shrink-0 text-[#FFE600]" />
+                  <ShieldCheck className="h-4 w-4 shrink-0 text-[#FFD34D]" />
                   <span>{EVENT_CONFIG.rulesMeta.closingNote}</span>
                 </div>
-                <span className="font-heading text-sm font-semibold tracking-wide text-[#FFE600]">
+                <span className="font-heading text-sm font-semibold tracking-wide text-[#FFD34D]">
                   {EVENT_CONFIG.rulesMeta.signOff}
                 </span>
               </div>
@@ -154,7 +154,7 @@ export function RulesPage() {
                 </p>
               </div>
               <NeonButton to="/register" variant="primary" size="md" className="w-full sm:w-auto">
-                <Zap className="h-4 w-4 fill-[#08090C]" />
+                <Zap className="h-4 w-4 fill-[#0A0A0A]" />
                 Register squad
               </NeonButton>
             </Card>
@@ -178,7 +178,7 @@ export function RulesPage() {
               <div className="flex flex-col gap-2.5 text-sm sm:items-end">
                 <a
                   href={EVENT_CONFIG.contact.phoneHref}
-                  className="inline-flex min-h-[44px] items-center gap-2 font-medium text-white transition-colors hover:text-[#FFE600]"
+                  className="inline-flex min-h-[44px] items-center gap-2 font-medium text-white transition-colors hover:text-[#FFD34D]"
                 >
                   <Phone className="h-4 w-4 text-muted" />
                   {EVENT_CONFIG.contact.phoneDisplay}

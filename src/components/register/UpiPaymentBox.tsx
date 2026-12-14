@@ -66,7 +66,7 @@ export function UpiPaymentBox({
       width: 240,
       margin: 2,
       errorCorrectionLevel: 'M',
-      color: { dark: '#08090C', light: '#FFFFFF' },
+      color: { dark: '#0A0A0A', light: '#FFFFFF' },
     })
       .then((url) => {
         if (active) setQrDataUrl(url);
@@ -182,14 +182,14 @@ export function UpiPaymentBox({
       )}
 
       {/* Squad code banner */}
-      <div className="rounded-xl border border-[#FF5A1F]/30 bg-[#FF5A1F]/[0.07] p-4 sm:p-5">
+      <div className="rounded-xl border border-[#FFBA00]/30 bg-[#FFBA00]/[0.07] p-4 sm:p-5">
         <div className="text-[11px] font-semibold tracking-[0.12em] text-zinc-400 uppercase">
           Your Squad Code (fixed in QR remarks)
         </div>
         <div className="mt-2 flex flex-wrap items-center justify-between gap-3">
           <span
             data-testid="issued-squad-code"
-            className="font-mono text-2xl font-bold tracking-wider text-[#FFE600]"
+            className="font-mono text-2xl font-bold tracking-wider text-[#FFD34D]"
           >
             {squadCode}
           </span>
@@ -211,13 +211,13 @@ export function UpiPaymentBox({
           className="space-y-4 rounded-xl border border-amber-500/35 bg-amber-500/10 p-5"
         >
           <div className="flex items-start gap-3">
-            <AlertCircle className="mt-0.5 h-5 w-5 shrink-0 text-[#FFE600]" />
+            <AlertCircle className="mt-0.5 h-5 w-5 shrink-0 text-[#FFD34D]" />
             <div className="space-y-1.5">
               <div className="font-heading text-base font-semibold text-white">
                 Payment is temporarily unavailable, please contact support
               </div>
               <p className="text-sm leading-relaxed text-amber-100/90">
-                Your squad <strong className="font-mono text-[#FFE600]">{squadCode}</strong> is
+                Your squad <strong className="font-mono text-[#FFD34D]">{squadCode}</strong> is
                 saved on hold. Message our organizers on WhatsApp for assistance before paying.
               </p>
             </div>
@@ -246,7 +246,7 @@ export function UpiPaymentBox({
                   {qrDataUrl ? (
                     <img
                       src={qrDataUrl}
-                      alt={`UPI QR to pay ₹${ENTRY_FEE} for squad ${squadCode}`}
+                      alt={`UPI QR to pay ₹₹${ENTRY_FEE} for squad ${squadCode}`}
                       data-testid="upi-qr-image"
                       className="h-44 w-44"
                     />
@@ -263,14 +263,14 @@ export function UpiPaymentBox({
 
               <div className="flex-1 space-y-4">
                 <div className="space-y-1.5">
-                  <div className="flex items-center gap-2 text-xs font-semibold tracking-[0.08em] text-[#FFE600] uppercase">
+                  <div className="flex items-center gap-2 text-xs font-semibold tracking-[0.08em] text-[#FFD34D] uppercase">
                     <ShieldCheck className="h-4 w-4 shrink-0" />
                     Pay by UPI to {UPI_PAYEE_NAME}
                   </div>
                   <p className="text-sm leading-relaxed text-zinc-200">
-                    Pay exact <strong className="text-white">₹{ENTRY_FEE}</strong> using the QR code
-                    or button below. Amount (<code className="text-[#FFE600]">₹{ENTRY_FEE}.00</code>)
-                    and Squad Code (<code className="text-[#FFE600]">{squadCode}</code>) are locked
+                    Pay exact <strong className="text-white">₹₹{ENTRY_FEE}</strong> using the QR code
+                    or button below. Amount (<code className="text-[#FFD34D]">₹₹{ENTRY_FEE}.00</code>)
+                    and Squad Code (<code className="text-[#FFD34D]">{squadCode}</code>) are locked
                     into the payment link automatically.
                   </p>
                 </div>
@@ -279,7 +279,7 @@ export function UpiPaymentBox({
                   <a
                     href={upiLink}
                     data-testid="pay-upi-app-link"
-                    className="inline-flex min-h-[46px] flex-1 items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-[#FFE600] via-[#FF9D00] to-[#FF5A1F] px-5 py-3 text-sm font-bold tracking-[0.04em] text-[#08090C] uppercase shadow-[0_0_24px_rgba(255,90,31,0.3)] transition hover:brightness-110"
+                    className="inline-flex min-h-[46px] flex-1 items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-[#FFD34D] via-[#FF9D00] to-[#FFBA00] px-5 py-3 text-sm font-bold tracking-[0.04em] text-[#0A0A0A] uppercase shadow-[0_0_24px_rgba(255,186,0,0.3)] transition hover:brightness-110"
                   >
                     PAY WITH UPI APP
                     <ExternalLink className="h-4 w-4" />
@@ -289,12 +289,12 @@ export function UpiPaymentBox({
             </div>
 
             {/* Payment help note under QR */}
-            <div className="mt-5 rounded-xl border border-[#1AD1FF]/25 bg-[#1AD1FF]/[0.06] p-4">
-              <div className="text-xs font-semibold tracking-[0.08em] text-[#7CE5FF] uppercase">
+            <div className="mt-5 rounded-xl border border-[#FFFFFF]/25 bg-[#FFFFFF]/[0.06] p-4">
+              <div className="text-xs font-semibold tracking-[0.08em] text-[#FFD34D] uppercase">
                 Payment help
               </div>
               <p className="mt-1.5 text-sm leading-relaxed text-zinc-200">
-                If your UPI app declines the link, copy the UPI ID and pay ₹{ENTRY_FEE} manually,
+                If your UPI app declines the link, copy the UPI ID and pay ₹₹{ENTRY_FEE} manually,
                 then enter the transaction ID.
               </p>
 
@@ -303,20 +303,20 @@ export function UpiPaymentBox({
                   type="button"
                   data-testid="copy-upi-id-btn"
                   onClick={() => void handleCopy(UPI_ID, 'upi')}
-                  className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl border border-[#FFE600]/45 bg-[#FFE600]/15 px-4 py-2 text-xs font-bold text-[#FFE600] transition-colors hover:bg-[#FFE600]/25"
+                  className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl border border-[#FFD34D]/45 bg-[#FFD34D]/15 px-4 py-2 text-xs font-bold text-[#FFD34D] transition-colors hover:bg-[#FFD34D]/25"
                 >
                   <Copy className="h-4 w-4 shrink-0" />
                   <span>{copiedUpi ? 'Copied UPI ID!' : 'Copy UPI ID'}</span>
                 </button>
 
-                <span className="inline-flex min-h-[44px] items-center rounded-xl border border-white/10 bg-[#08090C]/70 px-3 py-2 font-mono text-xs text-zinc-200">
+                <span className="inline-flex min-h-[44px] items-center rounded-xl border border-white/10 bg-[#0A0A0A]/70 px-3 py-2 font-mono text-xs text-zinc-200">
                   {UPI_ID}
                 </span>
 
-                <div className="inline-flex min-h-[44px] items-center justify-between gap-2 rounded-xl border border-white/15 bg-[#08090C]/70 px-3.5 py-2 text-xs text-zinc-200">
+                <div className="inline-flex min-h-[44px] items-center justify-between gap-2 rounded-xl border border-white/15 bg-[#0A0A0A]/70 px-3.5 py-2 text-xs text-zinc-200">
                   <span>
                     Payment remark:{' '}
-                    <code className="font-mono font-bold text-[#FFE600]">{squadCode}</code>
+                    <code className="font-mono font-bold text-[#FFD34D]">{squadCode}</code>
                   </span>
                   <button
                     type="button"
@@ -341,8 +341,8 @@ export function UpiPaymentBox({
                 <p className="text-xs leading-relaxed text-zinc-300">
                   <strong className="text-white">Static QR fallback:</strong> if your app has
                   trouble scanning the dynamic code above, scan this QR and manually enter{' '}
-                  <strong className="text-[#FFE600]">₹{ENTRY_FEE}</strong> and your Squad Code{' '}
-                  <strong className="font-mono text-[#FFE600]">{squadCode}</strong> in the payment
+                  <strong className="text-[#FFD34D]">₹₹{ENTRY_FEE}</strong> and your Squad Code{' '}
+                  <strong className="font-mono text-[#FFD34D]">{squadCode}</strong> in the payment
                   remarks.
                 </p>
               </div>
@@ -353,14 +353,14 @@ export function UpiPaymentBox({
           <form
             onSubmit={handleSubmit}
             noValidate
-            className="space-y-4 rounded-xl border border-white/[0.08] bg-[#0B0D12] p-5"
+            className="space-y-4 rounded-xl border border-white/[0.08] bg-[#0A0A0A] p-5"
           >
         <div className="space-y-1">
           <h3 className="font-heading text-base font-semibold text-white">
             Step 2: Enter your 12-digit UPI transaction ID (UTR)
           </h3>
           <p className="text-xs leading-relaxed text-zinc-400">
-            Pay exact ₹{ENTRY_FEE}, copy the 12-digit UTR / UPI Reference Number from your app
+            Pay exact ₹₹{ENTRY_FEE}, copy the 12-digit UTR / UPI Reference Number from your app
             receipt, and submit it below so we can verify and lock your slot.
           </p>
         </div>
@@ -380,7 +380,7 @@ export function UpiPaymentBox({
             htmlFor="utr-input"
             className="block text-xs font-semibold tracking-[0.06em] text-zinc-300 uppercase"
           >
-            12-digit UPI Transaction ID (UTR) <span className="text-[#FF5A1F]">*</span>
+            12-digit UPI Transaction ID (UTR) <span className="text-[#FFBA00]">*</span>
           </label>
           <input
             id="utr-input"
@@ -393,10 +393,10 @@ export function UpiPaymentBox({
             maxLength={18}
             aria-invalid={Boolean(utrError)}
             aria-describedby={utrError ? 'utr-input-error' : undefined}
-            className={`mt-1.5 w-full rounded-xl border bg-[#0F1116] px-4 py-3 font-mono text-sm tracking-wider text-white placeholder:text-zinc-600 focus:outline-none ${
+            className={`mt-1.5 w-full rounded-xl border bg-[#111111] px-4 py-3 font-mono text-sm tracking-wider text-white placeholder:text-zinc-600 focus:outline-none ${
               utrError
                 ? 'border-red-500/70 focus:border-red-400'
-                : 'border-white/10 focus:border-[#FFE600]'
+                : 'border-white/10 focus:border-[#FFD34D]'
             }`}
           />
           {utrError && (
@@ -420,7 +420,7 @@ export function UpiPaymentBox({
             onChange={(e) => setPayerNote(e.target.value)}
             placeholder="e.g. Rohit Kumar or rohit@okicici (helps if paid from another account)"
             maxLength={80}
-            className="mt-1.5 w-full rounded-xl border border-white/10 bg-[#0F1116] px-4 py-3 text-sm text-white placeholder:text-zinc-600 focus:border-[#FFE600] focus:outline-none"
+            className="mt-1.5 w-full rounded-xl border border-white/10 bg-[#111111] px-4 py-3 text-sm text-white placeholder:text-zinc-600 focus:border-[#FFD34D] focus:outline-none"
           />
         </div>
 
@@ -434,7 +434,7 @@ export function UpiPaymentBox({
           {submitting ? (
             <>
               <Loader2 className="h-4 w-4 animate-spin" />
-              Submitting UTR…
+              Submitting UTR₹Ǫ
             </>
           ) : (
             <>
@@ -445,7 +445,7 @@ export function UpiPaymentBox({
         </NeonButton>
 
         <div className="flex items-start gap-2 text-xs text-zinc-400">
-          <MessageCircle className="mt-0.5 h-4 w-4 shrink-0 text-[#FFE600]" />
+          <MessageCircle className="mt-0.5 h-4 w-4 shrink-0 text-[#FFD34D]" />
           <span>
             Unpaid squad holds expire after 48 hours. Need help?{' '}
             <a

@@ -277,9 +277,9 @@ export function LeaderboardPage() {
                             duration: 0.4,
                             delay: colIdx * 0.1 + matchIdx * 0.06,
                           }}
-                          className={`rounded-xl border bg-[#0F1116] p-4 ${
+                          className={`rounded-xl border bg-[#111111] p-4 ${
                             m.status === 'live'
-                              ? 'border-[#FF5A1F]/50 shadow-[0_0_0_1px_rgba(255,90,31,0.15)]'
+                              ? 'border-[#FFBA00]/50 shadow-[0_0_0_1px_rgba(255,186,0,0.15)]'
                               : m.winner
                                 ? 'border-white/15'
                                 : 'border-white/[0.07]'
@@ -300,13 +300,13 @@ export function LeaderboardPage() {
                           <div
                             className={`flex items-center justify-between rounded-lg border px-3 py-2 text-xs font-medium ${
                               squadAWon
-                                ? 'border-[#FFE600]/30 bg-[#FFE600]/10 text-[#FFE600]'
+                                ? 'border-[#FFD34D]/30 bg-[#FFD34D]/10 text-[#FFD34D]'
                                 : 'border-white/[0.07] bg-white/[0.02] text-zinc-300'
                             }`}
                           >
                             <span className="truncate">{m.squad_a_name || 'TBD'}</span>
                             {squadAWon && (
-                              <Crown className="ml-2 h-3.5 w-3.5 shrink-0 text-[#FFE600]" />
+                              <Crown className="ml-2 h-3.5 w-3.5 shrink-0 text-[#FFD34D]" />
                             )}
                           </div>
 
@@ -314,13 +314,13 @@ export function LeaderboardPage() {
                           <div
                             className={`mt-2 flex items-center justify-between rounded-lg border px-3 py-2 text-xs font-medium ${
                               squadBWon
-                                ? 'border-[#FFE600]/30 bg-[#FFE600]/10 text-[#FFE600]'
+                                ? 'border-[#FFD34D]/30 bg-[#FFD34D]/10 text-[#FFD34D]'
                                 : 'border-white/[0.07] bg-white/[0.02] text-zinc-300'
                             }`}
                           >
                             <span className="truncate">{m.squad_b_name || 'TBD'}</span>
                             {squadBWon && (
-                              <Crown className="ml-2 h-3.5 w-3.5 shrink-0 text-[#FFE600]" />
+                              <Crown className="ml-2 h-3.5 w-3.5 shrink-0 text-[#FFD34D]" />
                             )}
                           </div>
                         </motion.div>
@@ -336,7 +336,7 @@ export function LeaderboardPage() {
       </section>
 
       {/* 2. Standings Table */}
-      <section className="relative z-20 border-y border-white/[0.07] bg-[#0B0D12]/70 py-16 sm:py-20">
+      <section className="relative z-20 border-y border-white/[0.07] bg-[#0A0A0A]/70 py-16 sm:py-20">
         <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
           <ScrollReveal>
             <SectionHeading
@@ -351,7 +351,7 @@ export function LeaderboardPage() {
             Swipe horizontally to see all columns →
           </p>
 
-          <div className="no-scrollbar mt-4 -mx-4 overflow-x-auto border-y border-white/[0.08] bg-[#0F1116] sm:mx-0 sm:mt-8 sm:rounded-xl sm:border">
+          <div className="no-scrollbar mt-4 -mx-4 overflow-x-auto border-y border-white/[0.08] bg-[#111111] sm:mx-0 sm:mt-8 sm:rounded-xl sm:border">
             <table className="w-full min-w-[600px] text-left text-sm">
               <thead className="border-b border-white/[0.08] text-[11px] font-semibold tracking-[0.12em] text-muted uppercase">
                 <tr>
@@ -409,7 +409,7 @@ export function LeaderboardPage() {
                     <td className="px-5 py-4 text-center text-zinc-400">{row.matches_played}</td>
                     <td className="px-5 py-4 text-center font-medium text-white">{row.wins}</td>
                     <td className="px-5 py-4 text-center text-zinc-400">{row.kills}</td>
-                    <td className="px-5 py-4 text-right font-stat text-xl text-[#FFE600]">
+                    <td className="px-5 py-4 text-right font-stat text-xl text-[#FFD34D]">
                       {row.points}
                     </td>
                   </tr>
@@ -439,7 +439,7 @@ export function LeaderboardPage() {
             <ScrollReveal delay={0.08} className="order-2 md:order-1">
               <Card glow="orange" className="text-center md:min-h-[260px]">
                 <Badge variant="orange">{EVENT_CONFIG.prizes[1].rank}</Badge>
-                <div className="font-stat mt-4 text-4xl text-[#FF8A5C]">
+                <div className="font-stat mt-4 text-4xl text-[#E8A800]">
                   {EVENT_CONFIG.prizes[1].formatted}
                 </div>
                 <div className="font-heading mt-4 text-lg font-semibold text-white">
@@ -455,13 +455,13 @@ export function LeaderboardPage() {
             <ScrollReveal className="order-1 md:order-2">
               <Card
                 glow="yellow"
-                className="border-[#FFE600]/40 bg-[#FFE600]/[0.04] py-10 text-center md:min-h-[320px]"
+                className="border-[#FFD34D]/40 bg-[#FFD34D]/[0.04] py-10 text-center md:min-h-[320px]"
               >
-                <Crown className="mx-auto h-9 w-9 text-[#FFE600]" />
+                <Crown className="mx-auto h-9 w-9 text-[#FFD34D]" />
                 <div className="mt-3 flex justify-center">
                   <Badge variant="yellow">{EVENT_CONFIG.prizes[0].rank}</Badge>
                 </div>
-                <div className="font-stat mt-4 text-5xl text-[#FFE600] sm:text-6xl">
+                <div className="font-stat mt-4 text-5xl text-[#FFD34D] sm:text-6xl">
                   {EVENT_CONFIG.prizes[0].formatted}
                 </div>
                 <div className="font-heading mt-4 text-xl font-semibold text-white">

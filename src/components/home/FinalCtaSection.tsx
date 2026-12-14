@@ -22,13 +22,13 @@ export function FinalCtaSection() {
         <ScrollReveal>
           <div className="flex justify-center">
             <Badge variant="neutral">
-              <span className="h-1.5 w-1.5 rounded-full bg-[#FF5A1F]" />
+              <span className="h-1.5 w-1.5 rounded-full bg-[#FFBA00]" />
               Final call · closes {formatDeadlineShort(eventSettings.deadline)}
             </Badge>
           </div>
 
           <h2 className="font-display mt-6 text-5xl leading-[0.92] tracking-[0.02em] text-white sm:text-7xl">
-            READY FOR THE <span className="text-[#FF5A1F]">LAST STAND?</span>
+            READY FOR THE <span className="text-[#FFBA00]">LAST STAND?</span>
           </h2>
 
           <p className="mx-auto mt-5 max-w-xl text-sm leading-relaxed text-zinc-300 sm:text-base">
@@ -37,7 +37,7 @@ export function FinalCtaSection() {
               {EVENT_CONFIG.tournament.entryFeeDisplay}
             </span>{' '}
             and battle for the{' '}
-            <span className="font-semibold text-[#FFE600]">
+            <span className="font-semibold text-[#FFD34D]">
               {EVENT_CONFIG.tournament.prizePoolDisplay}
             </span>{' '}
             prize pool.

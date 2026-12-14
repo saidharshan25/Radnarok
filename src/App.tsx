@@ -88,7 +88,7 @@ function RouteFallback() {
   return (
     <div className="flex min-h-[65vh] items-center justify-center">
       <div className="flex items-center gap-3 text-xs font-medium tracking-[0.18em] text-muted uppercase">
-        <span className="h-4 w-4 animate-spin rounded-full border-2 border-white/15 border-t-[#FF5A1F]" />
+        <span className="h-4 w-4 animate-spin rounded-full border-2 border-white/15 border-t-[#FFBA00]" />
         Loading
       </div>
     </div>
@@ -187,12 +187,12 @@ export function App() {
       <MotionConfig reducedMotion="user">
         <BrowserRouter>
           <ScrollToTop />
-          <div className="relative min-h-screen bg-[#08090C] text-white">
+          <div className="relative min-h-screen bg-[#0A0A0A] text-white">
             <OfflineBanner />
             <ApiConfigBanner />
             <a
               href="#main-content"
-              className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-[100] focus:bg-[#FFE600] focus:px-4 focus:py-2 focus:text-xs focus:font-semibold focus:text-[#08090C]"
+              className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-[100] focus:bg-[#FFD34D] focus:px-4 focus:py-2 focus:text-xs focus:font-semibold focus:text-[#0A0A0A]"
             >
               Skip to main content
             </a>

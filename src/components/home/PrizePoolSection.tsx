@@ -26,7 +26,7 @@ export function PrizePoolSection() {
                 <AnimatedCounter
                   target={EVENT_CONFIG.tournament.prizePoolInr}
                   prefix="₹"
-                  className="font-display text-5xl leading-none tracking-wide text-[#FFE600] sm:text-6xl"
+                  className="font-display text-5xl leading-none tracking-wide text-[#FFD34D] sm:text-6xl"
                 />
                 <div className="pb-1 text-sm text-zinc-400">
                   <div className="font-semibold text-zinc-200">Guaranteed prize pool</div>
@@ -36,8 +36,8 @@ export function PrizePoolSection() {
             </div>
 
             <div className="lg:col-span-5">
-              <div className="overflow-hidden rounded-2xl border border-white/10 bg-[#0F1116]">
-                <div className="aspect-[16/10] w-full bg-gradient-to-br from-[#0D1E26] via-[#0F1116] to-[#1E0F08]">
+              <div className="overflow-hidden rounded-2xl border border-white/10 bg-[#111111]">
+                <div className="aspect-[16/10] w-full bg-gradient-to-br from-[#14120A] via-[#111111] to-[#1A1408]">
                   {!chaliceError && (
                     <picture className="block h-full w-full">
                       <source
@@ -82,7 +82,7 @@ export function PrizePoolSection() {
                 <Card
                   glow={isFirst ? 'yellow' : 'none'}
                   className={`flex h-full flex-col justify-between ${
-                    isFirst ? 'bg-[#FFE600]/[0.035]' : ''
+                    isFirst ? 'bg-[#FFD34D]/[0.035]' : ''
                   }`}
                 >
                   <div>
@@ -93,9 +93,9 @@ export function PrizePoolSection() {
                       <Icon
                         className={`h-4 w-4 ${
                           isFirst
-                            ? 'text-[#FFE600]'
+                            ? 'text-[#FFD34D]'
                             : index === 1
-                              ? 'text-[#FF8A5C]'
+                              ? 'text-[#E8A800]'
                               : 'text-muted'
                         }`}
                       />
@@ -103,7 +103,7 @@ export function PrizePoolSection() {
 
                     <div
                       className={`font-stat mt-5 text-5xl leading-none tracking-wide ${
-                        isFirst ? 'text-[#FFE600]' : 'text-white'
+                        isFirst ? 'text-[#FFD34D]' : 'text-white'
                       }`}
                     >
                       {tier.formatted}

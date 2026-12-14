@@ -68,10 +68,10 @@ export function ParallaxBackground({
 
   const accentGradient =
     accent === 'orange'
-      ? 'radial-gradient(circle at 60% 35%, rgba(255, 90, 31, 0.16), transparent 55%)'
+      ? 'radial-gradient(circle at 60% 35%, rgba(255, 186, 0, 0.16), transparent 55%)'
       : accent === 'yellow'
-        ? 'radial-gradient(circle at 50% 45%, rgba(255, 230, 0, 0.1), transparent 55%)'
-        : 'radial-gradient(circle at 70% 25%, rgba(255, 90, 31, 0.14), transparent 50%), radial-gradient(circle at 25% 75%, rgba(26, 209, 255, 0.08), transparent 52%)';
+        ? 'radial-gradient(circle at 50% 45%, rgba(255, 211, 77, 0.1), transparent 55%)'
+        : 'radial-gradient(circle at 70% 25%, rgba(255, 186, 0, 0.14), transparent 50%), radial-gradient(circle at 25% 75%, rgba(255, 255, 255, 0.08), transparent 52%)';
 
   return (
     <div
@@ -84,7 +84,7 @@ export function ParallaxBackground({
         className="absolute inset-0"
         style={{
           background:
-            'radial-gradient(circle at 50% 30%, rgba(18, 37, 46, 0.5), rgba(8, 9, 12, 0.98) 74%)',
+            'radial-gradient(circle at 50% 30%, rgba(18, 37, 46, 0.5), rgba(10, 10, 10, 0.98) 74%)',
         }}
       />
 
@@ -111,16 +111,16 @@ export function ParallaxBackground({
 
       {/* Dark gradient + scrim overlay so orange/yellow text stays readable */}
       <div
-        className="absolute inset-0 bg-gradient-to-b from-[#08090C]/70 via-[#08090C]/40 to-[#08090C]/90"
-        style={{ backgroundColor: `rgba(8, 9, 12, ${Math.max(0.25, overlayOpacity - 0.25)})` }}
+        className="absolute inset-0 bg-gradient-to-b from-[#0A0A0A]/70 via-[#0A0A0A]/40 to-[#0A0A0A]/90"
+        style={{ backgroundColor: `rgba(10, 10, 10, ${Math.max(0.25, overlayOpacity - 0.25)})` }}
       />
 
       {/* Dominant orange/yellow energy glow */}
       <div className="absolute inset-0" style={{ background: accentGradient }} />
 
       {/* Top/bottom edge blend */}
-      <div className="absolute inset-x-0 top-0 h-28 bg-gradient-to-b from-[#08090C] to-transparent" />
-      <div className="absolute inset-x-0 bottom-0 h-32 bg-gradient-to-t from-[#08090C] to-transparent" />
+      <div className="absolute inset-x-0 top-0 h-28 bg-gradient-to-b from-[#0A0A0A] to-transparent" />
+      <div className="absolute inset-x-0 bottom-0 h-32 bg-gradient-to-t from-[#0A0A0A] to-transparent" />
     </div>
   );
 }

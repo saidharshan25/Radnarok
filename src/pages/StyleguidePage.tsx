@@ -5,11 +5,11 @@ import { Badge, Card, Countdown, NeonButton, SectionHeading } from '../component
 import { EVENT_CONFIG, REGISTRATION_DEADLINE } from '../config/event';
 
 const SWATCHES = [
-  { name: 'Void base', hex: '#08090C', className: 'bg-[#08090C] border border-white/15' },
-  { name: 'Obsidian card', hex: '#0F1116', className: 'bg-[#0F1116] border border-white/15' },
-  { name: 'Ember', hex: '#FF5A1F', className: 'bg-[#FF5A1F]' },
-  { name: 'Volt', hex: '#FFE600', className: 'bg-[#FFE600]' },
-  { name: 'Frost', hex: '#1AD1FF', className: 'bg-[#1AD1FF]' },
+  { name: 'Void base', hex: '#0A0A0A', className: 'bg-[#0A0A0A] border border-white/15' },
+  { name: 'Obsidian card', hex: '#111111', className: 'bg-[#111111] border border-white/15' },
+  { name: 'Ember', hex: '#FFBA00', className: 'bg-[#FFBA00]' },
+  { name: 'Volt', hex: '#FFD34D', className: 'bg-[#FFD34D]' },
+  { name: 'Frost', hex: '#FFFFFF', className: 'bg-[#FFFFFF]' },
 ];
 
 export function StyleguidePage() {
@@ -54,7 +54,7 @@ export function StyleguidePage() {
 
             <div className="grid grid-cols-2 gap-4 sm:grid-cols-5">
               {SWATCHES.map((swatch) => (
-                <div key={swatch.name} className="rounded-xl border border-white/[0.07] bg-[#0F1116] p-3">
+                <div key={swatch.name} className="rounded-xl border border-white/[0.07] bg-[#111111] p-3">
                   <div className={`h-16 w-full rounded-lg ${swatch.className}`} />
                   <div className="mt-3 text-[11px] font-medium tracking-[0.08em] text-white uppercase">
                     {swatch.name}
@@ -65,8 +65,8 @@ export function StyleguidePage() {
             </div>
 
             <div className="grid gap-4 sm:grid-cols-2">
-              <div className="glow-orange rounded-2xl border border-[#FF5A1F]/30 bg-[#0F1116] p-6">
-                <div className="text-[11px] font-medium tracking-[0.12em] text-[#FF8A5C] uppercase">
+              <div className="glow-orange rounded-2xl border border-[#FFBA00]/30 bg-[#111111] p-6">
+                <div className="text-[11px] font-medium tracking-[0.12em] text-[#E8A800] uppercase">
                   Featured surface
                 </div>
                 <p className="mt-1.5 text-sm leading-relaxed text-zinc-400">
@@ -74,8 +74,8 @@ export function StyleguidePage() {
                   featured bracket, never for every panel.
                 </p>
               </div>
-              <div className="glow-yellow rounded-2xl border border-[#FFE600]/25 bg-[#0F1116] p-6">
-                <div className="text-[11px] font-medium tracking-[0.12em] text-[#FFE600] uppercase">
+              <div className="glow-yellow rounded-2xl border border-[#FFD34D]/25 bg-[#111111] p-6">
+                <div className="text-[11px] font-medium tracking-[0.12em] text-[#FFD34D] uppercase">
                   Champion surface
                 </div>
                 <p className="mt-1.5 text-sm leading-relaxed text-zinc-400">
@@ -138,7 +138,7 @@ export function StyleguidePage() {
             <Card className="space-y-6">
               <div className="flex flex-wrap items-center gap-4">
                 <NeonButton variant="primary" size="lg">
-                  <Zap className="h-4 w-4 fill-[#08090C]" />
+                  <Zap className="h-4 w-4 fill-[#0A0A0A]" />
                   Primary large
                 </NeonButton>
                 <NeonButton variant="primary" size="md">
@@ -183,13 +183,13 @@ export function StyleguidePage() {
             <div className="grid gap-4 md:grid-cols-3">
               <Card glow="yellow">
                 <Badge variant="yellow">1st place</Badge>
-                <div className="font-stat mt-4 text-4xl text-[#FFE600]">₹5,000</div>
+                <div className="font-stat mt-4 text-4xl text-[#FFD34D]">₹5,000</div>
                 <p className="mt-2 text-xs text-muted">Card with glow=&quot;yellow&quot;</p>
               </Card>
 
               <Card glow="orange">
                 <Badge variant="orange">2nd place</Badge>
-                <div className="font-stat mt-4 text-4xl text-[#FF8A5C]">₹2,000</div>
+                <div className="font-stat mt-4 text-4xl text-[#E8A800]">₹2,000</div>
                 <p className="mt-2 text-xs text-muted">Card with glow=&quot;orange&quot;</p>
               </Card>
 
@@ -237,7 +237,7 @@ export function StyleguidePage() {
                   </p>
                 </div>
 
-                <div className="rounded-xl border border-white/10 bg-[#08090C] p-3">
+                <div className="rounded-xl border border-white/10 bg-[#0A0A0A] p-3">
                   <div className="flex items-center justify-between gap-3">
                     <div>
                       <div className="text-[11px] font-medium text-white">
@@ -248,7 +248,7 @@ export function StyleguidePage() {
                       </div>
                     </div>
                     <NeonButton size="sm" variant="primary">
-                      <Zap className="h-3.5 w-3.5 fill-[#08090C]" />
+                      <Zap className="h-3.5 w-3.5 fill-[#0A0A0A]" />
                       Register
                     </NeonButton>
                   </div>

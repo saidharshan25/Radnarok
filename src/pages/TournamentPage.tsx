@@ -70,7 +70,7 @@ export function TournamentPage() {
         actions={
           <>
             <NeonButton to="/register" variant="primary" size="md">
-              <Zap className="h-4 w-4 fill-[#08090C]" />
+              <Zap className="h-4 w-4 fill-[#0A0A0A]" />
               Register squad · {tournament.entryFeeDisplay}
             </NeonButton>
             <NeonButton to="/rules" variant="secondary" size="md">
@@ -89,7 +89,7 @@ export function TournamentPage() {
               <Card glow="orange" className="h-full space-y-5">
                 <div className="flex items-center justify-between">
                   <Badge variant="orange">GAME MODE</Badge>
-                  <Crosshair className="h-5 w-5 text-[#FF5A1F]" />
+                  <Crosshair className="h-5 w-5 text-[#FFBA00]" />
                 </div>
 
                 <h2 className="font-heading text-2xl font-semibold tracking-tight text-white sm:text-3xl">
@@ -103,7 +103,7 @@ export function TournamentPage() {
                 <ul className="space-y-2.5 border-t border-white/[0.07] pt-4 text-sm text-zinc-300">
                   {tournament.gameModeDetails.highlights.map((item, idx) => (
                     <li key={idx} className="flex items-start gap-2.5">
-                      <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-[#FF5A1F]" />
+                      <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-[#FFBA00]" />
                       <span className={item.includes('[PLACEHOLDER') ? 'text-amber-200/80' : ''}>
                         {item}
                       </span>
@@ -118,7 +118,7 @@ export function TournamentPage() {
               <Card glow="yellow" className="h-full space-y-5">
                 <div className="flex items-center justify-between">
                   <Badge variant="yellow">{tournament.formatDetails.badge}</Badge>
-                  <GitBranch className="h-5 w-5 text-[#FFE600]" />
+                  <GitBranch className="h-5 w-5 text-[#FFD34D]" />
                 </div>
 
                 <h2 className="font-heading text-2xl font-semibold tracking-tight text-white sm:text-3xl">
@@ -149,7 +149,7 @@ export function TournamentPage() {
       </section>
 
       {/* Schedule Timeline */}
-      <section className="relative z-20 border-y border-white/[0.07] bg-[#0B0D12]/70 py-16 sm:py-20">
+      <section className="relative z-20 border-y border-white/[0.07] bg-[#0A0A0A]/70 py-16 sm:py-20">
         <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
           <ScrollReveal>
             <SectionHeading
@@ -254,7 +254,7 @@ export function TournamentPage() {
                 {tournament.squadChecklist.map((check, idx) => (
                   <ScrollReveal key={check.title} delay={idx * 0.05}>
                     <Card className="flex items-start gap-3.5 p-4 sm:p-5">
-                      <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-[#FF5A1F]" />
+                      <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-[#FFBA00]" />
                       <div>
                         <div className="font-heading text-sm font-semibold text-white">
                           {check.title}
@@ -282,7 +282,7 @@ export function TournamentPage() {
                 </div>
               </div>
               <NeonButton to="/register" variant="primary" size="lg" className="w-full sm:w-auto">
-                <Zap className="h-4 w-4 fill-[#08090C]" />
+                <Zap className="h-4 w-4 fill-[#0A0A0A]" />
                 Register now
               </NeonButton>
             </Card>
