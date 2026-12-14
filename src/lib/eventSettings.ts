@@ -254,7 +254,7 @@ export function formatMatchDay(iso: string | null | undefined): string {
 /** e.g. "20 Dec 2026" */
 export function formatMatchDayShort(iso: string | null | undefined): string {
   const date = parseDate(iso);
-  if (!date) return 'Date TBA';
+  if (!date) return EVENT_CONFIG.tournament.tournamentDateShort;
   return new Intl.DateTimeFormat('en-GB', {
     timeZone: 'Asia/Kolkata',
     day: 'numeric',

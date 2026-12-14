@@ -33,6 +33,7 @@ import {
 import {
   formatDeadlineDisplay,
   formatDeadlineShort,
+  formatMatchDayShort,
   useEventSettings,
 } from '../lib/eventSettings';
 import { haptic } from '../lib/haptics';
@@ -1074,7 +1075,8 @@ export function RegisterPage() {
               <div className="mb-6">
                 <Badge variant="neutral">
                   <span className="h-1.5 w-1.5 rounded-full bg-[#FF5A1F]" />
-                  Entry fee {EVENT_CONFIG.tournament.entryFeeDisplay} · Closes{' '}
+                  Entry fee {EVENT_CONFIG.tournament.entryFeeDisplay} · Match day{' '}
+                  {formatMatchDayShort(eventSettings.tournamentStartAt)} · Closes{' '}
                   {formatDeadlineShort(eventSettings.deadline)}
                 </Badge>
                 <h1 className="font-heading mt-3 text-3xl font-semibold tracking-tight text-white sm:text-4xl">
