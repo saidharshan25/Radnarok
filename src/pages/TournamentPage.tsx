@@ -33,9 +33,7 @@ export function TournamentPage() {
   const eventSettings = useEventSettings();
 
   const registrationCloseDisplay = formatDeadlineDisplay(eventSettings.deadline);
-  const matchDayDisplay = eventSettings.tournamentStartAt
-    ? formatMatchDay(eventSettings.tournamentStartAt)
-    : tournament.tournamentDateDisplay;
+  const matchDayDisplay = formatMatchDay(eventSettings.tournamentStartAt);
   const matchTimingsDisplay = formatMatchTimings(eventSettings.matchTimings);
 
   return (
@@ -168,15 +166,19 @@ export function TournamentPage() {
               const slotDateLabel =
                 slot.status === 'open'
                   ? formatDeadlineShort(eventSettings.deadline).toUpperCase()
-                  : eventSettings.tournamentStartAt && slot.dateLabel.includes('[PLACEHOLDER')
+                  : slot.followMatchDay && eventSettings.tournamentStartAt
                     ? formatMatchDayShort(eventSettings.tournamentStartAt)
                     : slot.dateLabel;
               const slotTimeLabel =
                 slot.status === 'open'
                   ? `Closes ${formatDeadlineTime(eventSettings.deadline)}`
-                  : eventSettings.matchTimings && slot.timeLabel.includes('[PLACEHOLDER')
+                  : slot.followMatchTimings && eventSettings.matchTimings
                     ? eventSettings.matchTimings
                     : slot.timeLabel;
+              const dateIsSet =
+                slot.status === 'open' ||
+                Boolean(eventSettings.tournamentStartAt) ||
+                !/placeholder|to be announced/i.test(slotDateLabel);
 
               return (
                 <ScrollReveal key={slot.phase} delay={idx * 0.06}>
@@ -186,7 +188,7 @@ export function TournamentPage() {
                         {slot.phase}
                       </span>
                       <Badge variant={slot.status === 'open' ? 'live' : 'neutral'}>
-                        {slot.status === 'open' ? 'Open now' : 'TBA'}
+                        {slot.status === 'open' ? 'Open now' : dateIsSet ? 'Scheduled' : 'TBA'}
                       </Badge>
                     </div>
 

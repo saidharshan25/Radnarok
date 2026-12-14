@@ -29,7 +29,7 @@ const FALLBACK: EventSettings = {
   maxSquads: EVENT_CONFIG.tournament.squadCapacity,
   remainingSlots: EVENT_CONFIG.tournament.squadCapacity,
   deadline: EVENT_CONFIG.tournament.registrationDeadline,
-  tournamentStartAt: null,
+  tournamentStartAt: EVENT_CONFIG.tournament.tournamentStartAt,
   matchTimings: null,
   loaded: false,
 };

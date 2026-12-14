@@ -16,15 +16,11 @@ export function HeroSection() {
     { label: 'Entry fee', value: `${EVENT_CONFIG.tournament.entryFeeDisplay} / squad`, accent: false },
     { label: 'Format', value: EVENT_CONFIG.tournament.matchFormat.mode, accent: false },
     { label: 'Squad slots', value: `${eventSettings.maxSquads} squads`, accent: false },
-    ...(eventSettings.tournamentStartAt
-      ? [
-          {
-            label: 'Match day',
-            value: formatMatchDay(eventSettings.tournamentStartAt),
-            accent: false,
-          },
-        ]
-      : []),
+    {
+      label: 'Match day',
+      value: formatMatchDay(eventSettings.tournamentStartAt),
+      accent: false,
+    },
   ];
 
   return (

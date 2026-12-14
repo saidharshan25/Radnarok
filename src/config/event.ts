@@ -6,6 +6,15 @@
 import { buildUpiLink as buildMinimalUpiLink, isValidUpiId } from '../lib/upi';
 
 export const REGISTRATION_DEADLINE = '2026-12-18T23:59:00+05:30';
+/**
+ * Match day (first match), IST. This is the built-in fallback used whenever the
+ * admin has not saved `settings.tournament_start_at`. Saving a date in
+ * Admin → Settings always overrides it everywhere on the site.
+ */
+export const TOURNAMENT_START_AT = '2026-12-25T18:00:00+05:30';
+export const TOURNAMENT_DATE_DISPLAY = '25 December 2026';
+export const TOURNAMENT_DATE_SHORT = '25 Dec 2026';
+export const TOURNAMENT_DATE_LABEL = '25 DEC 2026';
 export const UPI_ID = 'saidharshan0800@okaxis';
 export const UPI_PAYEE_NAME = 'Sai Dharshan';
 export const ENTRY_FEE = 149;
@@ -35,6 +44,10 @@ export interface ScheduleItem {
   timeLabel: string;
   details: string;
   status: 'open' | 'tba';
+  /** When true the date label follows the admin-configured match day. */
+  followMatchDay?: boolean;
+  /** When true the time label follows the admin-configured match timings. */
+  followMatchTimings?: boolean;
 }
 
 export interface ServiceItem {
@@ -69,12 +82,16 @@ export const EVENT_CONFIG = {
     prizePoolInr: 8000,
     prizePoolDisplay: '₹8,000',
 
+    // Confirmed match day (overridable from Admin → Settings)
+    tournamentStartAt: TOURNAMENT_START_AT,
+    tournamentDateDisplay: TOURNAMENT_DATE_DISPLAY,
+    tournamentDateShort: TOURNAMENT_DATE_SHORT,
+    matchTimingsDisplay: 'To be announced',
+
     // Placeholders — update before launch
-    tournamentDateDisplay: '[PLACEHOLDER: Tournament Date TBA — Dec 2026]',
-    matchTimingsDisplay: '[PLACEHOLDER: Match Timings TBA — e.g. 6:00 PM IST onwards]',
-    squadCapacity: 32, // [PLACEHOLDER: Confirm max squad capacity]
+    squadCapacity: 200, // Built-in fallback; live value comes from settings.max_squads
     slotsFilledPlaceholder: 12, // [PLACEHOLDER: Replace with live Supabase count in backend phase]
-    squadCapacityDisplay: '[PLACEHOLDER: 32 Squads]',
+    squadCapacityDisplay: '200 Squads',
     squadSize: {
       starters: 4,
       substitutesMax: 1,
@@ -171,24 +188,29 @@ export const EVENT_CONFIG = {
     },
     {
       phase: 'BRACKET SEEDING & LOBBY CHECK-IN',
-      dateLabel: 'To be announced',
+      dateLabel: TOURNAMENT_DATE_LABEL,
       timeLabel: '30 mins prior to Round 1',
       details: 'Bracket drops in WhatsApp & Discord captain lobbies.',
       status: 'tba',
+      followMatchDay: true,
     },
     {
       phase: 'KNOCKOUT ROUNDS',
-      dateLabel: '[PLACEHOLDER: Tournament Date TBA]',
-      timeLabel: '[PLACEHOLDER: Match Timings TBA]',
+      dateLabel: TOURNAMENT_DATE_LABEL,
+      timeLabel: 'To be announced',
       details: 'Custom Room IDs & Passwords shared 10–15 minutes before match start.',
       status: 'tba',
+      followMatchDay: true,
+      followMatchTimings: true,
     },
     {
       phase: 'SEMIFINALS & GRAND FINALS',
-      dateLabel: '[PLACEHOLDER: Finals Date TBA]',
-      timeLabel: '[PLACEHOLDER: Finals Time TBA]',
+      dateLabel: TOURNAMENT_DATE_LABEL,
+      timeLabel: 'To be announced',
       details: 'Featured clash streamed live on the Velom Visuals YouTube channel.',
       status: 'tba',
+      followMatchDay: true,
+      followMatchTimings: true,
     },
   ] satisfies ScheduleItem[],
 
@@ -337,7 +359,7 @@ export const EVENT_CONFIG = {
     youtubeUrl: 'https://www.youtube.com/@PLACEHOLDER_VELOMVISUALS',
     youtubeLabel: '[PLACEHOLDER: Velom Visuals YouTube]',
     youtubeLiveEmbedId: '', // [PLACEHOLDER: Set YouTube Video/Live ID e.g. 'jfKfPfyJRdk' to activate embed]
-    youtubeStreamStartISO: '2026-12-20T18:00:00+05:30', // [PLACEHOLDER: Stream start countdown target]
+    youtubeStreamStartISO: '2026-12-25T18:00:00+05:30', // Live broadcast starts on match day (IST)
     instagramUrl: 'https://www.instagram.com/velomvisuals',
     contactEmail: 'hello@velomvisuals.com',
     contactPhone: '+91 99529 95466',

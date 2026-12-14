@@ -225,7 +225,8 @@ export function AdminSettingsTab({ settings, onSaveSettings }: AdminSettingsTabP
                 className="input-field"
               />
               <p className="mt-1.5 text-xs text-muted">
-                Shown on the home page, tournament timeline and status pages.
+                Blank uses the built-in default 25 Dec 2026. Shown on the home page, tournament
+                timeline and status pages.
               </p>
             </div>
           </div>
