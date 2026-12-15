@@ -360,11 +360,11 @@ export const EVENT_CONFIG = {
     whatsappLabel: '[PLACEHOLDER: WhatsApp Community]',
     discordUrl: 'https://discord.gg/PLACEHOLDER_INVITE',
     discordLabel: '[PLACEHOLDER: Discord Server]',
-    youtubeUrl: 'https://www.youtube.com/@PLACEHOLDER_VELOMVISUALS',
-    youtubeLabel: '[PLACEHOLDER: Velom Visuals YouTube]',
+    youtubeUrl: 'https://youtube.com/@velomvisuals?si=qSp4Ush1l0vchAZw',
+    youtubeLabel: 'Velom Visuals YouTube',
     youtubeLiveEmbedId: '', // [PLACEHOLDER: Set YouTube Video/Live ID e.g. 'jfKfPfyJRdk' to activate embed]
     youtubeStreamStartISO: '2026-12-25T18:00:00+05:30', // Live broadcast starts on match day (IST)
-    instagramUrl: 'https://www.instagram.com/velomvisuals',
+    instagramUrl: 'https://www.instagram.com/velomvisuals?gwpx=dDN5bzAyYWs0YXB4',
     contactEmail: 'hello@velomvisuals.com',
     contactPhone: '+91 99529 95466',
   },
