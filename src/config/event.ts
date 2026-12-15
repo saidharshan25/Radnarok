@@ -265,7 +265,7 @@ export const EVENT_CONFIG = {
     {
       step: '04',
       title: 'JOIN COMMUNITY',
-      description: 'Enter the WhatsApp & Discord captain lobbies for room codes & timings.',
+      description: 'Join the WhatsApp captain lobby for room codes & timings.',
     },
   ],
 
@@ -358,8 +358,8 @@ export const EVENT_CONFIG = {
   links: {
     whatsappUrl: 'https://chat.whatsapp.com/GjrFesZ9MVa5QvKZyUii4n',
     whatsappLabel: 'RAGNAROK Captains WhatsApp Group',
-    discordUrl: 'https://discord.gg/PLACEHOLDER_INVITE',
-    discordLabel: '[PLACEHOLDER: Discord Server]',
+    discordUrl: '',
+    discordLabel: 'Discord (not used)',
     youtubeUrl: 'https://youtube.com/@velomvisuals?si=qSp4Ush1l0vchAZw',
     youtubeLabel: 'Velom Visuals YouTube',
     youtubeLiveEmbedId: '', // [PLACEHOLDER: Set YouTube Video/Live ID e.g. 'jfKfPfyJRdk' to activate embed]

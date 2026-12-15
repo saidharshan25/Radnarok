@@ -23,7 +23,7 @@ const PRIVACY_SECTIONS = [
       'To register your squad, verify that no duplicate squad names, captain contacts, or player mobile numbers enter active tournament slots, and issue your official Squad Code.',
       'To contact registered players or captains if tournament verification, scheduling updates, or dispute checks are required.',
       'To send one-time Captain Vault Magic Links so confirmed captains can view private match room IDs and passwords.',
-      'To coordinate match timings on WhatsApp/Discord and disburse tournament prizes to winning captains.',
+      'To coordinate match timings on WhatsApp and disburse tournament prizes to winning captains.',
     ],
   },
   {

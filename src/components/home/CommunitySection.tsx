@@ -13,8 +13,8 @@ export function CommunitySection() {
                 <SectionHeading
                   eyebrow="Community"
                   title="Join the"
-                  highlight="captain lobbies"
-                  subtitle="Room IDs, passwords, bracket drops, and live match calls are shared inside the official WhatsApp and Discord communities."
+                  highlight="captain lobby"
+                  subtitle="Room IDs, passwords, bracket drops, and live match calls are shared inside the official WhatsApp community."
                 />
               </div>
 
@@ -29,18 +29,6 @@ export function CommunitySection() {
                 >
                   <MessageCircle className="h-4 w-4" />
                   WhatsApp
-                  <ArrowUpRight className="h-3.5 w-3.5" />
-                </NeonButton>
-
-                <NeonButton
-                  href={EVENT_CONFIG.links.discordUrl}
-                  target="_blank"
-                  rel="noreferrer"
-                  variant="secondary"
-                  size="md"
-                  className="w-full sm:w-auto"
-                >
-                  Discord
                   <ArrowUpRight className="h-3.5 w-3.5" />
                 </NeonButton>
               </div>

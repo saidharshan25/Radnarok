@@ -140,17 +140,6 @@ export function AboutPage() {
                       </NeonButton>
 
                       <NeonButton
-                        href={links.discordUrl}
-                        target="_blank"
-                        rel="noreferrer"
-                        variant="secondary"
-                        size="md"
-                      >
-                        Discord
-                        <ExternalLink className="h-3 w-3" />
-                      </NeonButton>
-
-                      <NeonButton
                         href={links.youtubeUrl}
                         target="_blank"
                         rel="noreferrer"

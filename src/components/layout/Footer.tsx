@@ -20,7 +20,6 @@ const LEGAL_LINKS = [
 
 const SOCIAL_LINKS = [
   { label: 'WhatsApp', href: EVENT_CONFIG.links.whatsappUrl, icon: MessageCircle },
-  { label: 'Discord', href: EVENT_CONFIG.links.discordUrl, icon: MessageCircle },
   { label: 'YouTube', href: EVENT_CONFIG.links.youtubeUrl, icon: Youtube },
   { label: 'Instagram', href: EVENT_CONFIG.links.instagramUrl, icon: Instagram },
 ];
