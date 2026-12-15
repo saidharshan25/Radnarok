@@ -356,8 +356,8 @@ export const EVENT_CONFIG = {
 
   // Social & tournament links
   links: {
-    whatsappUrl: 'https://chat.whatsapp.com/PLACEHOLDER_INVITE',
-    whatsappLabel: '[PLACEHOLDER: WhatsApp Community]',
+    whatsappUrl: 'https://chat.whatsapp.com/GjrFesZ9MVa5QvKZyUii4n',
+    whatsappLabel: 'RAGNAROK Captains WhatsApp Group',
     discordUrl: 'https://discord.gg/PLACEHOLDER_INVITE',
     discordLabel: '[PLACEHOLDER: Discord Server]',
     youtubeUrl: 'https://youtube.com/@velomvisuals?si=qSp4Ush1l0vchAZw',
