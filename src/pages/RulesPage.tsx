@@ -107,7 +107,7 @@ export function RulesPage() {
 
           <ScrollReveal>
             <SectionHeading
-              eyebrow="13 rules"
+              eyebrow="12 rules"
               title="Important"
               highlight="rules"
               subtitle="Read every rule carefully before registering or joining a custom room."

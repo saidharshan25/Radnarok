@@ -111,7 +111,7 @@ export const EVENT_CONFIG = {
       overview:
         '4 vs 4 Normal Clash Squad combat inside Free Fire Custom Rooms across 15 total rounds. First team to win 8 rounds wins the match. Total 200 teams across the tournament.',
       highlights: [
-        'Mode: Normal Clash Squad (mobile only — no PC players allowed)',
+        'Mode: Normal Clash Squad',
         'Team: 4 vs 4 · Total rounds: 15 · Winning target: 8 rounds',
         'Schedule: 25 Dec – 40 matches · 26 Dec – 40 matches · 27 Dec – 20 matches',
         'Finals day (27 Dec): Quarter Final, Semi Final & Final',
@@ -275,7 +275,6 @@ export const EVENT_CONFIG = {
 
   rules: [
     'Only registered players allowed.',
-    'No PC players are allowed.',
     'No hacks, cheats or scripts.',
     'No bug abuse.',
     'No team switching.',
