@@ -154,16 +154,6 @@ export const EVENT_CONFIG = {
         isPlaceholder: false,
       },
       {
-        label: 'ACCOUNT LEVEL',
-        value: '[PLACEHOLDER: Minimum Level 30+ / Rank requirement to be confirmed by admins]',
-        isPlaceholder: true,
-      },
-      {
-        label: 'SERVER REGION',
-        value: 'India Server (IST) accounts only.',
-        isPlaceholder: false,
-      },
-      {
         label: 'DEVICE POLICY',
         value: 'Mobile phones only — emulators & external triggers are banned.',
         isPlaceholder: false,
