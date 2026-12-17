@@ -366,6 +366,46 @@ test('SEC-05: verify-players & register enforce mobile rules, active-squad dupli
     const vpResumeJson = (await vpResume.json()) as { allValid: boolean };
     assert.equal(vpResumeJson.allValid, true);
 
+    // 3b. Captain-only registration is accepted; blank rows are skipped and slot indices are preserved.
+    const vpEmpty = await fetch(`${base}/api/verify-players`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        squadName: 'Captain Only Squad',
+        captainPhone: '9555555599',
+        players: [],
+      }),
+    });
+    assert.equal(vpEmpty.status, 200);
+    const vpEmptyJson = (await vpEmpty.json()) as { allValid: boolean; results: unknown[] };
+    assert.equal(vpEmptyJson.allValid, true);
+    assert.deepEqual(vpEmptyJson.results, []);
+
+    const vpPartial = await fetch(`${base}/api/verify-players`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        squadName: 'Partial Squad',
+        captainPhone: '9555555598',
+        players: [
+          {
+            name: 'Only Three',
+            mobile: '9222222203',
+            email: 'only3@example.com',
+            role: 'player',
+            slot: 2,
+          },
+        ],
+      }),
+    });
+    assert.equal(vpPartial.status, 200);
+    const vpPartialJson = (await vpPartial.json()) as {
+      allValid: boolean;
+      results: Array<{ index: number; status: string }>;
+    };
+    assert.equal(vpPartialJson.allValid, true);
+    assert.deepEqual(vpPartialJson.results.map((r) => r.index), [2]);
+
     // 4. Register rejects missing consent (400) and partial substitute (400)
     const baseRegBody = {
       squad_name: 'Brand New Squad',

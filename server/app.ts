@@ -102,6 +102,8 @@ interface PlayerPayload {
   mobile?: string;
   email?: string;
   role?: 'player' | 'substitute' | string;
+  /** Original form row index, so blank rows can be skipped without shifting errors. */
+  slot?: number;
 }
 
 interface RegisterBody {
@@ -2294,8 +2296,8 @@ export function createApp(deps?: CreateAppDeps) {
           ? normalizePhone(req.body.captainPhone)
           : '';
 
-      if (!rawPlayers || rawPlayers.length < 4 || rawPlayers.length > 5) {
-        res.status(400).json({ error: 'Provide 4 main players and up to 1 optional substitute.' });
+      if (!rawPlayers || rawPlayers.length > 5) {
+        res.status(400).json({ error: 'Up to 4 main players and 1 optional substitute are allowed.' });
         return;
       }
 
@@ -2303,15 +2305,16 @@ export function createApp(deps?: CreateAppDeps) {
       const emailCounts = new Map<string, number>();
 
       const cleaned = rawPlayers.map((p, index) => {
+        const slot = Number.isInteger(p?.slot) ? Number(p.slot) : index;
         const role: 'player' | 'substitute' =
-          p?.role === 'substitute' || index === 4 ? 'substitute' : 'player';
+          p?.role === 'substitute' || slot === 4 ? 'substitute' : 'player';
         const name = sanitizeText(p?.name ?? '');
         const rawMobile = String(p?.mobile ?? '').trim();
         const normalizedMobile = normalizeIndianMobile(rawMobile);
         const email = sanitizeText(p?.email ?? '').toLowerCase();
-        const isEmptySub = role === 'substitute' && !name && !rawMobile && !email;
+        const isEmpty = !name && !rawMobile && !email;
 
-        if (!isEmptySub) {
+        if (!isEmpty) {
           if (normalizedMobile) {
             mobileCounts.set(normalizedMobile, (mobileCounts.get(normalizedMobile) ?? 0) + 1);
           }
@@ -2320,8 +2323,15 @@ export function createApp(deps?: CreateAppDeps) {
           }
         }
 
-        return { role, name, rawMobile, normalizedMobile, email, isEmptySub };
+        return { slot, role, name, rawMobile, normalizedMobile, email, isEmpty };
       });
+
+      const mainCount = cleaned.filter((p) => p.role === 'player' && !p.isEmpty).length;
+      const subCount = cleaned.filter((p) => p.role === 'substitute' && !p.isEmpty).length;
+      if (mainCount > 4 || subCount > 1) {
+        res.status(400).json({ error: 'Up to 4 main players and 1 optional substitute are allowed.' });
+        return;
+      }
 
       const results: Array<{
         index: number;
@@ -2332,12 +2342,12 @@ export function createApp(deps?: CreateAppDeps) {
         mobileError?: string;
         emailError?: string;
         skipped?: boolean;
-      }> = cleaned.map((p, index) => {
-        if (p.isEmptySub) {
-          return { index, mobile: '', status: 'ok', skipped: true };
+      }> = cleaned.map((p) => {
+        if (p.isEmpty) {
+          return { index: p.slot, mobile: '', status: 'ok', skipped: true };
         }
 
-        const label = p.role === 'substitute' ? 'Substitute' : `Player ${index + 1}`;
+        const label = p.role === 'substitute' ? 'Substitute' : `Player ${p.slot + 1}`;
         let nameError: string | undefined;
         let mobileError: string | undefined;
         let emailError: string | undefined;
@@ -2361,7 +2371,7 @@ export function createApp(deps?: CreateAppDeps) {
         const firstErr = mobileError || emailError || nameError;
         if (firstErr) {
           return {
-            index,
+            index: p.slot,
             mobile: p.normalizedMobile ?? '',
             status: 'invalid',
             message: firstErr,
@@ -2371,7 +2381,7 @@ export function createApp(deps?: CreateAppDeps) {
           };
         }
 
-        return { index, mobile: p.normalizedMobile!, status: 'ok' };
+        return { index: p.slot, mobile: p.normalizedMobile!, status: 'ok' };
       });
 
       const validMobiles = Array.from(

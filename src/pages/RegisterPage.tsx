@@ -494,12 +494,14 @@ export function RegisterPage() {
 
   const buildPlayersPayload = () => [
     ...starters
-      .filter((p) => !isPlayerEmpty(p))
-      .map((p) => ({
+      .map((p, slot) => ({ p, slot }))
+      .filter(({ p }) => !isPlayerEmpty(p))
+      .map(({ p, slot }) => ({
         name: p.name.trim(),
         mobile: normalizeIndianMobile(p.mobile) ?? p.mobile.trim(),
         email: p.email.trim().toLowerCase(),
         role: 'player' as const,
+        slot,
       })),
     ...(activeSubIncluded
       ? [
@@ -508,6 +510,7 @@ export function RegisterPage() {
             mobile: normalizeIndianMobile(substitute.mobile) ?? substitute.mobile.trim(),
             email: substitute.email.trim().toLowerCase(),
             role: 'substitute' as const,
+            slot: 4,
           },
         ]
       : []),
@@ -575,10 +578,15 @@ export function RegisterPage() {
       return;
     }
 
+    const payload = buildPlayersPayload();
+    if (payload.length === 0) {
+      setStep(3);
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      return;
+    }
+
     setVerifyingPlayers(true);
     try {
-      const payload = buildPlayersPayload();
-
       const data = await apiFetch<{
         allValid: boolean;
         results?: VerifyPlayerApiResult[];
@@ -1305,14 +1313,59 @@ export function RegisterPage() {
               {/* STEP 2 */}
               {step === 2 && (
                 <Card className="space-y-5">
+                  <div className="rounded-xl border border-[#FFD34D]/20 bg-[#FFD34D]/[0.04] p-4">
+                    <div className="flex items-center justify-between border-b border-[#FFD34D]/15 pb-2.5">
+                      <span className="text-[11px] font-semibold tracking-[0.1em] text-[#FFD34D] uppercase">
+                        Squad &amp; captain (saved)
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setError(null);
+                          setStep(1);
+                        }}
+                        className="inline-flex items-center gap-1 text-[11px] font-medium text-zinc-300 transition-colors hover:text-white"
+                      >
+                        <Edit3 className="h-3.5 w-3.5" />
+                        Edit
+                      </button>
+                    </div>
+                    <div className="mt-3 grid gap-2 text-sm sm:grid-cols-2">
+                      <div>
+                        <span className="text-zinc-400">Squad:</span>{' '}
+                        <strong className="text-white">{squadName}</strong>
+                      </div>
+                      <div>
+                        <span className="text-zinc-400">Captain:</span>{' '}
+                        <strong className="text-white">{captainName}</strong>
+                      </div>
+                      <div>
+                        <span className="text-zinc-400">Phone:</span>{' '}
+                        <span className="text-zinc-200">{captainPhone}</span>
+                      </div>
+                      <div>
+                        <span className="text-zinc-400">WhatsApp:</span>{' '}
+                        <span className="text-zinc-200">{effectiveWhatsapp}</span>
+                      </div>
+                      <div className="sm:col-span-2">
+                        <span className="text-zinc-400">Email:</span>{' '}
+                        <span className="text-zinc-200">{captainEmail}</span>
+                      </div>
+                    </div>
+                  </div>
+
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <h2 className="font-heading text-lg font-semibold text-white">
                       Player contact details
                     </h2>
                     <span className="text-[11px] text-muted">
-                      Up to 4 starters (optional) · 10-digit Indian mobile &amp; email
+                      Optional · up to 4 starters + 1 substitute
                     </span>
                   </div>
+                  <p className="text-xs leading-relaxed text-zinc-400">
+                    Only captain details are required. Add player details if you have them — leave
+                    any row blank to skip it, and you can still continue.
+                  </p>
 
                   <div className="space-y-4">
                     {starters.map((p, idx) => renderPlayerCard(p, idx, false))}
