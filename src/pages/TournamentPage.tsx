@@ -40,7 +40,7 @@ export function TournamentPage() {
     <PageTransition>
       <PageMeta
         title="Tournament Format & Schedule"
-        description="Normal Clash Squad (4 vs 4, 15 rounds, first to 8 wins) match format, schedule, eligibility criteria, and 4+1 roster checklist for RAGNAROK – THE LAST STAND."
+        description={`Normal Clash Squad (4 vs 4; ${tournament.matchFormat.summary}) match format, schedule, eligibility criteria, and 4+1 roster checklist for RAGNAROK – THE LAST STAND.`}
         path="/tournament"
       />
       <PageHero

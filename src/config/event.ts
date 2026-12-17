@@ -100,35 +100,48 @@ export const EVENT_CONFIG = {
     matchFormat: {
       mode: 'Normal Clash Squad',
       teamSize: '4 vs 4',
-      totalRounds: 15,
-      winningTarget: 8,
-      winningTargetDetail: '8 rounds (first team to win 8 rounds wins the match)',
+      normal: {
+        totalRounds: 11,
+        winningTarget: 6,
+        detail: '11 rounds (first team to win 6 rounds wins the match)',
+      },
+      finals: {
+        totalRounds: 15,
+        winningTarget: 8,
+        detail: '15 rounds (first team to win 8 rounds wins the match)',
+      },
+      summary: 'Normal: 11 rounds, first to 6 wins · Finals: 15 rounds, first to 8 wins',
     },
 
     // Tournament page details
     gameModeDetails: {
       title: 'NORMAL CLASH SQUAD',
       overview:
-        '4 vs 4 Normal Clash Squad combat inside Free Fire Custom Rooms across 15 total rounds. First team to win 8 rounds wins the match. Total 200 teams across the tournament.',
+        '4 vs 4 Normal Clash Squad combat inside Free Fire Custom Rooms. Normal matches are 11 rounds (first to 6 wins). Quarter Final, Semi Final, and Final are 15 rounds (first to 8 wins). Total 200 teams across the tournament.',
       highlights: [
         'Mode: Normal Clash Squad',
-        'Team: 4 vs 4 · Total rounds: 15 · Winning target: 8 rounds',
-        'Schedule: 25 Dec – 40 matches · 26 Dec – 40 matches · 27 Dec – 20 matches',
-        'Finals day (27 Dec): Quarter Final, Semi Final & Final',
+        'Team: 4 vs 4',
+        'Normal matches: 11 rounds · Winning target: 6 rounds',
+        'Quarter Final / Semi Final / Final: 15 rounds · Winning target: 8 rounds',
+        'Schedule: 25 Dec – 40 matches · 26 Dec – 40 matches · 27 Dec – 20 matches + Finals',
       ],
     },
 
     formatDetails: {
       title: 'MATCH FORMAT',
       badge: 'OFFICIAL FORMAT',
-      overview: 'First team to win 8 rounds wins the match.',
+      overview:
+        'Normal matches: first team to win 6 rounds wins. Quarter Final, Semi Final, and Final: first team to win 8 rounds wins.',
       specs: [
         { label: 'MODE', value: 'Normal Clash Squad' },
         { label: 'TEAM', value: '4 vs 4' },
-        { label: 'TOTAL ROUNDS', value: '15' },
         {
-          label: 'WINNING TARGET',
-          value: '8 rounds (first team to win 8 rounds wins the match)',
+          label: 'NORMAL MATCHES',
+          value: '11 rounds · Target: 6 rounds',
+        },
+        {
+          label: 'QUARTER / SEMI / FINAL',
+          value: '15 rounds · Target: 8 rounds',
         },
       ],
     },

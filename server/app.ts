@@ -336,14 +336,14 @@ function validateRegisterInput(
     const rawMobile = String(p?.mobile ?? '').trim();
     const email = sanitizeText(p?.email ?? '').toLowerCase();
 
-    if (role === 'substitute' && !name && !rawMobile && !email) {
+    if (!name && !rawMobile && !email) {
       continue;
     }
 
-    if (role === 'substitute' && (!name || !rawMobile || !email)) {
+    if (!name || !rawMobile || !email) {
       return {
         ok: false,
-        error: 'Substitute: if any field is filled, full name, mobile number, and email are all required.',
+        error: `${label}: if any field is filled, full name, mobile number, and email are all required.`,
       };
     }
 
@@ -385,8 +385,8 @@ function validateRegisterInput(
   const mainPlayers = normalizedPlayers.filter((p) => p.role === 'player');
   const subs = normalizedPlayers.filter((p) => p.role === 'substitute');
 
-  if (mainPlayers.length !== 4) {
-    return { ok: false, error: 'Exactly 4 main players (role: "player") are required.' };
+  if (mainPlayers.length > 4) {
+    return { ok: false, error: 'At most 4 main players are allowed.' };
   }
   if (subs.length > 1) {
     return { ok: false, error: 'At most 1 substitute player is allowed.' };

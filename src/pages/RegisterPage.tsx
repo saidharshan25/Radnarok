@@ -370,7 +370,7 @@ export function RegisterPage() {
   }, [starters, substitute, activeSubIncluded]);
 
   const getPlayerValidation = (p: PlayerForm, isSub: boolean) => {
-    if (isSub && isPlayerEmpty(p)) {
+    if (isPlayerEmpty(p)) {
       return {
         isValid: true,
         isEmptyOptional: true,
@@ -445,7 +445,8 @@ export function RegisterPage() {
   };
 
   const allStep2LocallyValid = useMemo(() => {
-    const startersOk = starters.every((p) => {
+    const validateFilled = (p: PlayerForm) => {
+      if (isPlayerEmpty(p)) return true;
       const trimmedName = p.name.trim();
       const normMobile = normalizeIndianMobile(p.mobile);
       const trimmedEmail = p.email.trim().toLowerCase();
@@ -461,30 +462,10 @@ export function RegisterPage() {
         !p.serverMobileError &&
         !p.serverEmailError
       );
-    });
+    };
 
-    if (!startersOk) return false;
-
-    if (hasSubstitute && !isPlayerEmpty(substitute)) {
-      const trimmedName = substitute.name.trim();
-      const normMobile = normalizeIndianMobile(substitute.mobile);
-      const trimmedEmail = substitute.email.trim().toLowerCase();
-      return (
-        trimmedName.length >= 2 &&
-        trimmedName.length <= 60 &&
-        Boolean(normMobile) &&
-        (mobileCounts.get(normMobile!) ?? 0) === 1 &&
-        EMAIL_RE.test(trimmedEmail) &&
-        trimmedEmail.length <= 254 &&
-        (emailCounts.get(trimmedEmail) ?? 0) === 1 &&
-        !substitute.serverNameError &&
-        !substitute.serverMobileError &&
-        !substitute.serverEmailError
-      );
-    }
-
-    return true;
-  }, [starters, substitute, hasSubstitute, mobileCounts, emailCounts]);
+    return starters.every(validateFilled) && validateFilled(substitute);
+  }, [starters, substitute, mobileCounts, emailCounts]);
 
   const updateStarter = (index: number, patch: Partial<PlayerForm>) => {
     setStarters((prev) => {
@@ -512,12 +493,14 @@ export function RegisterPage() {
   };
 
   const buildPlayersPayload = () => [
-    ...starters.map((p) => ({
-      name: p.name.trim(),
-      mobile: normalizeIndianMobile(p.mobile) ?? p.mobile.trim(),
-      email: p.email.trim().toLowerCase(),
-      role: 'player' as const,
-    })),
+    ...starters
+      .filter((p) => !isPlayerEmpty(p))
+      .map((p) => ({
+        name: p.name.trim(),
+        mobile: normalizeIndianMobile(p.mobile) ?? p.mobile.trim(),
+        email: p.email.trim().toLowerCase(),
+        role: 'player' as const,
+      })),
     ...(activeSubIncluded
       ? [
           {
@@ -581,8 +564,8 @@ export function RegisterPage() {
     setStep2Attempted(true);
 
     if (!allStep2LocallyValid) {
-      setError('Please complete all required player names, Indian mobile numbers, and emails.');
-      const list = activeSubIncluded ? [...starters, substitute] : starters;
+      setError('Please fix the player details (name, Indian mobile number, and email).');
+      const list = [...starters, substitute];
       const badIndex = list.findIndex((p, idx) => !getPlayerValidation(p, idx === 4).isValid);
       if (badIndex >= 0) {
         const v = getPlayerValidation(list[badIndex], badIndex === 4);
@@ -792,7 +775,7 @@ export function RegisterPage() {
       >
         <div className="flex flex-wrap items-center justify-between gap-2">
           <span className="text-[11px] font-semibold tracking-[0.12em] text-zinc-400 uppercase">
-            {isSub ? 'Substitute (optional)' : `Player ${idx + 1} *`}
+            {isSub ? 'Substitute (optional)' : `Player ${idx + 1} (optional)`}
           </span>
 
           <div className="flex items-center gap-3">
@@ -826,7 +809,7 @@ export function RegisterPage() {
               htmlFor={`${base}-name`}
               className="mb-1.5 block text-[11px] font-semibold tracking-[0.1em] text-zinc-400 uppercase"
             >
-              Full name {!isSub ? '*' : ''}
+              Full name
             </label>
             <input
               id={`${base}-name`}
@@ -869,7 +852,7 @@ export function RegisterPage() {
               htmlFor={`${base}-mobile`}
               className="mb-1.5 block text-[11px] font-semibold tracking-[0.1em] text-zinc-400 uppercase"
             >
-              Mobile number {!isSub ? '*' : ''}
+              Mobile number
             </label>
             <input
               id={`${base}-mobile`}
@@ -924,7 +907,7 @@ export function RegisterPage() {
               htmlFor={`${base}-email`}
               className="mb-1.5 block text-[11px] font-semibold tracking-[0.1em] text-zinc-400 uppercase"
             >
-              Email {!isSub ? '*' : ''}
+              Email
             </label>
             <input
               id={`${base}-email`}
@@ -1327,7 +1310,7 @@ export function RegisterPage() {
                       Player contact details
                     </h2>
                     <span className="text-[11px] text-muted">
-                      4 starters required · 10-digit Indian mobile &amp; email
+                      Up to 4 starters (optional) · 10-digit Indian mobile &amp; email
                     </span>
                   </div>
 
@@ -1445,7 +1428,11 @@ export function RegisterPage() {
                   <div className="rounded-xl border border-white/[0.07] bg-white/[0.02] p-4">
                     <div className="flex items-center justify-between border-b border-white/[0.07] pb-2.5">
                       <span className="text-[11px] font-semibold tracking-[0.1em] text-muted uppercase">
-                        Players ({activeSubIncluded ? '4 starters + 1 substitute' : '4 starters'})
+                        Players ({(() => {
+                          const n = starters.filter((p) => !isPlayerEmpty(p)).length;
+                          const sub = activeSubIncluded ? ' + 1 substitute' : '';
+                          return `${n} starter${n === 1 ? '' : 's'}${sub}`;
+                        })()})
                       </span>
                       <button
                         type="button"
@@ -1457,23 +1444,29 @@ export function RegisterPage() {
                       </button>
                     </div>
                     <div className="mt-3 grid gap-3 sm:grid-cols-2">
-                      {starters.map((p, i) => (
-                        <div
-                          key={i}
-                          className="rounded-lg border border-white/[0.06] bg-white/[0.02] px-3 py-2.5 text-sm text-zinc-200"
-                        >
-                          <div>
-                            <span className="text-[11px] font-medium text-muted">P{i + 1}</span>{' '}
-                            <strong className="text-white">{p.name.trim()}</strong>
+                      {starters
+                        .map((p, i) => ({ p, i }))
+                        .filter(({ p }) => !isPlayerEmpty(p))
+                        .map(({ p, i }) => (
+                          <div
+                            key={i}
+                            className="rounded-lg border border-white/[0.06] bg-white/[0.02] px-3 py-2.5 text-sm text-zinc-200"
+                          >
+                            <div>
+                              <span className="text-[11px] font-medium text-muted">P{i + 1}</span>{' '}
+                              <strong className="text-white">{p.name.trim()}</strong>
+                            </div>
+                            <div className="mt-1 font-mono text-xs text-zinc-300">
+                              {normalizeIndianMobile(p.mobile) ?? p.mobile.trim()}
+                            </div>
+                            <div className="truncate text-xs text-muted">
+                              {p.email.trim().toLowerCase()}
+                            </div>
                           </div>
-                          <div className="mt-1 font-mono text-xs text-zinc-300">
-                            {normalizeIndianMobile(p.mobile) ?? p.mobile.trim()}
-                          </div>
-                          <div className="truncate text-xs text-muted">
-                            {p.email.trim().toLowerCase()}
-                          </div>
-                        </div>
-                      ))}
+                        ))}
+                      {starters.every(isPlayerEmpty) && !activeSubIncluded && (
+                        <p className="text-sm text-muted sm:col-span-2">No player details added (optional).</p>
+                      )}
                       {activeSubIncluded && (
                         <div className="rounded-lg border border-white/[0.06] bg-white/[0.02] px-3 py-2.5 text-sm text-zinc-200 sm:col-span-2">
                           <div>
@@ -1629,7 +1622,12 @@ export function RegisterPage() {
                     <div className="mt-2 flex items-center justify-between text-sm">
                       <span className="text-zinc-400">Roster</span>
                       <span className="text-zinc-300">
-                        4 starters{activeSubIncluded ? ' + 1 sub' : ''} · Verified
+                        {(() => {
+                          const n = starters.filter((p) => !isPlayerEmpty(p)).length;
+                          const sub = activeSubIncluded ? ' + 1 sub' : '';
+                          return `${n} starter${n === 1 ? '' : 's'}${sub}`;
+                        })()}
+                        {buildPlayersPayload().length > 0 ? ' · Verified' : ' · Optional'}
                       </span>
                     </div>
                     <div className="mt-4 flex items-baseline justify-between border-t border-white/[0.07] pt-4">

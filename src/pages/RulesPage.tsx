@@ -18,7 +18,7 @@ export function RulesPage() {
     <PageTransition>
       <PageMeta
         title="Official Rules & Match Format"
-        description="Official tournament rules and Normal Clash Squad 4 vs 4 match format (15 rounds, first to 8 wins) for RAGNAROK – THE LAST STAND."
+        description={`Official tournament rules and Normal Clash Squad 4 vs 4 match format (${matchFormat.summary}) for RAGNAROK – THE LAST STAND.`}
         path="/rules"
       />
 
@@ -67,39 +67,32 @@ export function RulesPage() {
                 <Badge variant="yellow">Official format</Badge>
               </div>
 
-              <div className="mt-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+              <div className="mt-5 grid gap-3 sm:grid-cols-2">
                 <div className="rounded-lg border border-white/[0.07] bg-white/[0.02] px-4 py-3">
                   <div className="text-[11px] font-semibold tracking-[0.12em] text-zinc-400 uppercase">
-                    Mode
-                  </div>
-                  <div className="mt-1 text-sm font-semibold text-white">{matchFormat.mode}</div>
-                </div>
-                <div className="rounded-lg border border-white/[0.07] bg-white/[0.02] px-4 py-3">
-                  <div className="text-[11px] font-semibold tracking-[0.12em] text-zinc-400 uppercase">
-                    Team
+                    Mode / Team
                   </div>
                   <div className="mt-1 text-sm font-semibold text-white">
-                    {matchFormat.teamSize}
+                    {matchFormat.mode} · {matchFormat.teamSize}
                   </div>
                 </div>
                 <div className="rounded-lg border border-white/[0.07] bg-white/[0.02] px-4 py-3">
                   <div className="text-[11px] font-semibold tracking-[0.12em] text-zinc-400 uppercase">
-                    Total rounds
-                  </div>
-                  <div className="mt-1 text-sm font-semibold text-white">
-                    {matchFormat.totalRounds}
-                  </div>
-                </div>
-                <div className="rounded-lg border border-white/[0.07] bg-white/[0.02] px-4 py-3">
-                  <div className="text-[11px] font-semibold tracking-[0.12em] text-zinc-400 uppercase">
-                    Winning target
+                    Normal matches
                   </div>
                   <div className="mt-1 text-sm font-semibold text-[#FFD34D]">
-                    {matchFormat.winningTarget} rounds
+                    {matchFormat.normal.totalRounds} rounds · Target {matchFormat.normal.winningTarget}
                   </div>
-                  <div className="mt-0.5 text-xs text-zinc-400">
-                    First team to win {matchFormat.winningTarget} rounds wins the match.
+                  <div className="mt-0.5 text-xs text-zinc-400">{matchFormat.normal.detail}</div>
+                </div>
+                <div className="rounded-lg border border-white/[0.07] bg-white/[0.02] px-4 py-3 sm:col-span-2">
+                  <div className="text-[11px] font-semibold tracking-[0.12em] text-zinc-400 uppercase">
+                    Quarter Final / Semi Final / Final
                   </div>
+                  <div className="mt-1 text-sm font-semibold text-[#FFD34D]">
+                    {matchFormat.finals.totalRounds} rounds · Target {matchFormat.finals.winningTarget}
+                  </div>
+                  <div className="mt-0.5 text-xs text-zinc-400">{matchFormat.finals.detail}</div>
                 </div>
               </div>
             </Card>
